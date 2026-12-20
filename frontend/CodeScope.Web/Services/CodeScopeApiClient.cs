@@ -125,4 +125,7 @@ public sealed class CodeScopeApiClient(HttpClient http)
 
     public async Task<SnapshotCompareDto?> CompareRunsAsync(Guid baseRunId, Guid targetRunId) =>
         await http.GetFromJsonAsync<SnapshotCompareDto>($"/api/v1/analysis-runs/compare?baseRunId={baseRunId}&targetRunId={targetRunId}");
+
+    public async Task<IReadOnlyList<AuditEventDto>> GetAuditEventsAsync(int limit = 100) =>
+        await http.GetFromJsonAsync<List<AuditEventDto>>($"/api/v1/audit-events?limit={limit}") ?? [];
 }

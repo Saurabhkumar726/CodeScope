@@ -176,3 +176,11 @@ public sealed record PagedResult<T>(
     int TotalCount,
     int Page,
     int PageSize);
+
+public sealed record AuditEventDto(
+    Guid Id,
+    string Actor,
+    string Action,
+    string Target,
+    string Context,
+    DateTimeOffset Timestamp);

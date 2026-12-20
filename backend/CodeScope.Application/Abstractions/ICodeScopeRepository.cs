@@ -10,6 +10,7 @@ public interface ICodeScopeRepository
     Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(Guid? workspaceId = null, CancellationToken ct = default);
     Task<ProjectDto?> GetProjectAsync(Guid projectId, CancellationToken ct = default);
     Task<ProjectDto> CreateProjectAsync(CreateProjectRequest request, CancellationToken ct = default);
+    Task<bool> DeleteProjectAsync(Guid projectId, CancellationToken ct = default);
 
     Task<ArtifactDto> AddArtifactAsync(Artifact artifact, CancellationToken ct = default);
     Task<Artifact?> GetArtifactEntityAsync(Guid artifactId, CancellationToken ct = default);
@@ -35,4 +36,5 @@ public interface ICodeScopeRepository
     Task<IReadOnlyList<ReportDto>> GetReportsAsync(Guid? runId = null, CancellationToken ct = default);
     Task<bool> CheckDatabaseHealthAsync(CancellationToken ct = default);
     Task<Guid?> ClaimNextQueuedRunAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<AuditEventDto>> GetAuditEventsAsync(int limit = 100, CancellationToken ct = default);
 }

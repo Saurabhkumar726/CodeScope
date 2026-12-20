@@ -1,0 +1,66 @@
+@page "/app/audit"
+@layout AppLayout
+@inject CodeScopeApiClient Api
+
+<div class="page-header">
+    <div>
+        <h1>Operator &amp; Audit Log</h1>
+        <p>Non-sensitive operational events and analysis run queue visibility. No source code or secrets are logged.</p>
+    </div>
+    <button class="btn btn-sm" @onclick="LoadAsync">Refresh</button>
+</div>
+
+<div class="grid-3" style="margin-bottom:1.25rem;">
+    <div class="card">
+        <div class="eyebrow">Queued / Active</div>
+        <div class="mono" style="font-size:1.35rem; font-weight:600;">@runs.Count(r => r.State is "Queued" or "Validating" or "Analyzing" or "Persisting")</div>
+    </div>
+    <div class="card">
+        <div class="eyebrow">Completed</div>
+        <div class="mono" style="font-size:1.35rem; font-weight:600; color:var(--cs-lichen);">@runs.Count(r => r.State is "Completed" or "CompletedWithWarnings")</div>
+    </div>
+    <div class="card">
+        <div class="eyebrow">Failed / Cancelled</div>
+        <div class="mono" style="font-size:1.35rem; font-weight:600; color:var(--cs-oxide);">@runs.Count(r => r.State is "Failed" or "Cancelled")</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table class="cs-table">
+        <thead>
+            <tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>Context</th></tr>
+        </thead>
+        <tbody>
+            @if (events.Count == 0)
+            {
+                <tr><td colspan="5" style="text-align:center; padding:1.5rem; color:var(--cs-text-muted);">No audit events recorded yet.</td></tr>
+            }
+            else
+            {
+                @foreach (var e in events)
+                {
+                    <tr>
+                        <td style="white-space:nowrap;">@e.Timestamp.ToLocalTime().ToString("g")</td>
+                        <td class="mono">@e.Actor</td>
+                        <td><span class="badge">@e.Action</span></td>
+                        <td class="mono">@(e.Target.Length > 12 ? e.Target[..12] : e.Target)</td>
+                        <td style="color:var(--cs-text-muted);">@e.Context</td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<AuditEventDto> events = [];
+    private IReadOnlyList<AnalysisRunDto> runs = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        events = await Api.GetAuditEventsAsync();
+        runs = await Api.GetRunsAsync();
+    }
+}

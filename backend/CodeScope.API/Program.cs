@@ -64,6 +64,17 @@ using (var scope = app.Services.CreateScope())
 
 app.UseExceptionHandler();
 app.UseCors("LocalUi");
+
+// Security headers baseline (blueprint section 09)
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    ctx.Response.Headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()";
+    await next();
+});
+
 app.MapOpenApi();
 
 // Health endpoints
@@ -112,6 +123,15 @@ v1.MapPost("/projects", async (CreateProjectRequest req, ICodeScopeRepository re
     var created = await repo.CreateProjectAsync(req, ct);
     return Results.Created($"/api/v1/projects/{created.Id}", created);
 });
+
+v1.MapDelete("/projects/{id:guid}", async (Guid id, ICodeScopeRepository repo, CancellationToken ct) =>
+{
+    var deleted = await repo.DeleteProjectAsync(id, ct);
+    return deleted ? Results.NoContent() : Results.NotFound();
+});
+
+v1.MapGet("/audit-events", async (int limit = 100, ICodeScopeRepository repo = null!, CancellationToken ct = default) =>
+    Results.Ok(await repo.GetAuditEventsAsync(limit, ct)));
 
 v1.MapGet("/projects/{id:guid}/artifacts", async (Guid id, ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetProjectArtifactsAsync(id, ct)));

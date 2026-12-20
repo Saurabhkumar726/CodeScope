@@ -86,6 +86,21 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
             project.Tags, project.RetentionDays, 0, 0, project.CreatedAt, project.UpdatedAt);
     }
 
+    public async Task<bool> DeleteProjectAsync(Guid projectId, CancellationToken ct = default)
+    {
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
+        if (project is null) return false;
+        db.Projects.Remove(project);
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Action = "project.deleted",
+            Target = project.Id.ToString(),
+            Context = project.Name
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task<ArtifactDto> AddArtifactAsync(Artifact artifact, CancellationToken ct = default)
     {
         db.Artifacts.Add(artifact);
@@ -368,6 +383,16 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
             .OrderBy(r => r.CreatedAt)
             .FirstOrDefaultAsync(ct);
         return run?.Id;
+    }
+
+    public async Task<IReadOnlyList<AuditEventDto>> GetAuditEventsAsync(int limit = 100, CancellationToken ct = default)
+    {
+        limit = Math.Clamp(limit, 10, 500);
+        return await db.AuditEvents.AsNoTracking()
+            .OrderByDescending(e => e.Timestamp)
+            .Take(limit)
+            .Select(e => new AuditEventDto(e.Id, e.Actor, e.Action, e.Target, e.Context, e.Timestamp))
+            .ToListAsync(ct);
     }
 
     private static ArtifactDto MapArtifact(Artifact a) => new(
