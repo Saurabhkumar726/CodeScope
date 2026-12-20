@@ -234,6 +234,7 @@ public sealed class ManagedMetadataAnalyzer : IArtifactAnalyzer
             metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "typeCount", Value = totalTypes.ToString() });
             metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "memberCount", Value = totalMembers.ToString() });
             metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "assemblyRefCount", Value = reader.AssemblyReferences.Count.ToString() });
+            metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "manifestResourceCount", Value = reader.ManifestResources.Count.ToString() });
             metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "isManaged", Value = "true" });
 
             return Task.FromResult(new AnalyzerResult

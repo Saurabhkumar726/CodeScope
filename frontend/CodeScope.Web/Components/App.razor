@@ -21,6 +21,11 @@
                 try { localStorage.setItem('codescope-theme', cur); } catch (e) { }
                 return cur;
             };
+            window.codescopeCopyText = function (text) {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    return navigator.clipboard.writeText(text);
+                }
+            };
         })();
     </script>
 </head>

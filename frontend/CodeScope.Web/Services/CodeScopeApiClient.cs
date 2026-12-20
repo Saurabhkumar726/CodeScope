@@ -43,6 +43,12 @@ public sealed class CodeScopeApiClient(HttpClient http)
         return await resp.Content.ReadFromJsonAsync<ProjectDto>();
     }
 
+    public async Task<bool> DeleteProjectAsync(Guid projectId)
+    {
+        var resp = await http.DeleteAsync($"/api/v1/projects/{projectId}");
+        return resp.IsSuccessStatusCode;
+    }
+
     public async Task<IReadOnlyList<ArtifactDto>> GetArtifactsAsync(Guid projectId) =>
         await http.GetFromJsonAsync<List<ArtifactDto>>($"/api/v1/projects/{projectId}/artifacts") ?? [];
 

@@ -33,6 +33,7 @@
             <div style="display:flex; gap:0.4rem;">
                 <input class="input" style="flex:1;" placeholder="New project name" @bind="newProjectName" />
                 <button class="btn btn-dark btn-sm" @onclick="CreateProjectAsync">Add</button>
+                <button class="btn btn-sm" @onclick="DeleteSelectedProjectAsync" disabled="@(selectedProjectId == Guid.Empty)">Delete</button>
             </div>
         </div>
     </div>
@@ -141,6 +142,25 @@
                 selectedProjectId = created.Id;
             await LoadProjectDataAsync();
             successMessage = $"Created project '{created?.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task DeleteSelectedProjectAsync()
+    {
+        if (selectedProjectId == Guid.Empty) return;
+        try
+        {
+            var ok = await Api.DeleteProjectAsync(selectedProjectId);
+            if (ok)
+            {
+                selectedProjectId = Guid.Empty;
+                await RefreshAsync();
+                successMessage = "Project deleted.";
+            }
         }
         catch (Exception ex)
         {

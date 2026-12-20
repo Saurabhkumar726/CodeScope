@@ -1,6 +1,7 @@
 @page "/app/runs/{RunId:guid}"
 @layout AppLayout
 @inject CodeScopeApiClient Api
+@inject IJSRuntime JS
 @implements IDisposable
 
 <div class="page-header">
@@ -157,11 +158,14 @@
 
                     @if (decompileResult is not null)
                     {
-                        <div style="margin-bottom:0.4rem; display:flex; justify-content:space-between; align-items:center;">
+                        <div style="margin-bottom:0.4rem; display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
                             <strong>@(decompileResult.Language == "il" ? "ECMA-335 IL" : "Reconstructed C#") &mdash; @decompileResult.MemberName</strong>
-                            <span class="badge @(decompileResult.IsReconstructed ? "badge-completed" : "badge-medium")">
-                                @(decompileResult.IsReconstructed ? decompileResult.Language.ToUpperInvariant() : "Fallback")
-                            </span>
+                            <div style="display:flex; gap:0.4rem; align-items:center;">
+                                <button class="btn btn-sm" type="button" @onclick="CopyCodeAsync">@(copied ? "Copied" : "Copy")</button>
+                                <span class="badge @(decompileResult.IsReconstructed ? "badge-completed" : "badge-medium")">
+                                    @(decompileResult.IsReconstructed ? decompileResult.Language.ToUpperInvariant() : "Fallback")
+                                </span>
+                            </div>
                         </div>
                         <div class="code-panel">@decompileResult.Code</div>
                         <div style="font-size:0.78rem; color:var(--cs-slate); margin-top:0.4rem;">
@@ -359,6 +363,7 @@
     private string typeSearch = string.Empty;
     private bool publicOnly;
     private IEnumerable<TypeDto> VisibleTypes => publicOnly ? types.Where(t => t.Visibility == "public") : types;
+    private bool copied;
     private string? message;
     private string? error;
     private Timer? pollTimer;
@@ -437,6 +442,13 @@
         {
             error = $"IL disassembly failed: {ex.Message}";
         }
+    }
+
+    private async Task CopyCodeAsync()
+    {
+        if (decompileResult is null) return;
+        await JS.InvokeVoidAsync("codescopeCopyText", decompileResult.Code);
+        copied = true;
     }
 
     private async Task CancelRunAsync()
