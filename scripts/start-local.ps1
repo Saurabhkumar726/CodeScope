@@ -1,6 +1,9 @@
 # CodeScope local quick-start script (starts API + Blazor Web UI with SQLite)
 $ErrorActionPreference = "Stop"
 
+# Run in Development environment so Blazor Static Web Assets (_framework/blazor.web.js & app.css) serve cleanly
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+
 Write-Host "Starting CodeScope API (http://localhost:5080) and Web UI (http://localhost:5180)..." -ForegroundColor Cyan
 $api = Start-Process -FilePath "dotnet" -ArgumentList "run --project backend/CodeScope.API --urls http://localhost:5080" -PassThru -NoNewWindow
 Start-Sleep -Seconds 2

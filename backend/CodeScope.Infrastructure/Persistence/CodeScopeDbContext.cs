@@ -125,5 +125,22 @@ public sealed class CodeScopeDbContext(DbContextOptions<CodeScopeDbContext> opti
         {
             b.HasKey(x => x.Id);
         });
+
+        // SQLite does not support ORDER BY on DateTimeOffset directly.
+        // Convert DateTimeOffset properties to sortable binary/long values on SQLite only.
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                var props = entityType.ClrType.GetProperties()
+                    .Where(p => p.PropertyType == typeof(DateTimeOffset) || p.PropertyType == typeof(DateTimeOffset?));
+                foreach (var prop in props)
+                {
+                    modelBuilder.Entity(entityType.ClrType)
+                        .Property(prop.Name)
+                        .HasConversion(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.DateTimeOffsetToBinaryConverter());
+                }
+            }
+        }
     }
 }
