@@ -1,0 +1,50 @@
+@page "/app/reports"
+@layout AppLayout
+@inject CodeScopeApiClient Api
+
+<div class="page-header">
+    <div>
+        <h1>Generated Reports</h1>
+        <p>Portable JSON and standalone HTML snapshots generated from immutable analysis runs.</p>
+    </div>
+    <button class="btn btn-sm" @onclick="LoadAsync">Refresh</button>
+</div>
+
+<div class="table-wrap">
+    <table class="cs-table">
+        <thead>
+            <tr><th>Report ID</th><th>Run</th><th>Format</th><th>Checksum (SHA-256)</th><th>Created</th><th>Download</th></tr>
+        </thead>
+        <tbody>
+            @if (reports.Count == 0)
+            {
+                <tr><td colspan="6" style="text-align:center; padding:1.5rem; color:var(--cs-text-muted);">No reports generated yet. Open an analysis run and click Export JSON or Export HTML.</td></tr>
+            }
+            else
+            {
+                @foreach (var r in reports)
+                {
+                    <tr>
+                        <td class="mono">@r.Id.ToString()[..8]</td>
+                        <td><a class="mono" href="/app/runs/@r.AnalysisRunId">@r.AnalysisRunId.ToString()[..8]</a></td>
+                        <td><span class="badge">@r.Format</span></td>
+                        <td class="mono">@(r.Checksum.Length >= 16 ? r.Checksum[..16] : r.Checksum)</td>
+                        <td>@r.CreatedAt.ToLocalTime().ToString("g")</td>
+                        <td><a class="btn btn-sm btn-primary" href="@($"{Api.BaseUrl}{r.DownloadUrl}")" target="_blank">Download</a></td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<ReportDto> reports = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        reports = await Api.GetReportsAsync();
+    }
+}

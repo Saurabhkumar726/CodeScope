@@ -1,0 +1,185 @@
+@page "/app"
+@layout AppLayout
+@inject CodeScopeApiClient Api
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <div>
+        <h1>Workspace &amp; Artifact Intake</h1>
+        <p>Create projects, upload authorized .NET assemblies or source snapshots, and launch isolated static analysis runs.</p>
+    </div>
+    <button class="btn btn-sm" @onclick="RefreshAsync">Refresh</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="notice">@errorMessage</div>
+}
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="notice notice-ok">@successMessage</div>
+}
+
+<div class="grid-3" style="margin-bottom:1.25rem;">
+    <div class="card">
+        <h3>1. Select Project</h3>
+        <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
+            <select class="input" @bind="selectedProjectId" @bind:after="LoadProjectDataAsync">
+                @foreach (var p in projects)
+                {
+                    <option value="@p.Id">@p.Name (@p.AnalysisRunCount runs)</option>
+                }
+            </select>
+            <div style="display:flex; gap:0.4rem;">
+                <input class="input" style="flex:1;" placeholder="New project name" @bind="newProjectName" />
+                <button class="btn btn-dark btn-sm" @onclick="CreateProjectAsync">Add</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="grid-column: span 2;">
+        <h3>2. Upload Artifact (.dll, .exe, .zip, .cs, .csproj)</h3>
+        <p style="margin-bottom:0.65rem;">Files are validated, hashed (SHA-256) and stored outside the public web root. Binaries are never executed.</p>
+        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+            <InputFile OnChange="HandleFileSelectedAsync" accept=".dll,.exe,.zip,.cs,.csproj,.sln" />
+            @if (isUploading)
+            {
+                <span class="badge badge-running">Uploading &amp; starting analysis...</span>
+            }
+        </div>
+    </div>
+</div>
+
+<h2 style="font-size:1.1rem; margin:1.25rem 0 0.6rem; color:var(--cs-carbon);">Analysis Runs</h2>
+<div class="table-wrap">
+    <table class="cs-table">
+        <thead>
+            <tr>
+                <th>Artifact</th>
+                <th>State</th>
+                <th>Summary</th>
+                <th>SHA-256</th>
+                <th>Created</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (runs.Count == 0)
+            {
+                <tr>
+                    <td colspan="6" style="color:var(--cs-text-muted); padding:1.5rem; text-align:center;">
+                        No analysis runs yet. Upload a managed .DLL, .CS file or source .ZIP above to begin.
+                    </td>
+                </tr>
+            }
+            else
+            {
+                @foreach (var run in runs)
+                {
+                    <tr class="clickable" @onclick="() => OpenRun(run.Id)">
+                        <td><strong>@run.ArtifactFileName</strong></td>
+                        <td><span class="badge @GetBadgeClass(run.State)">@run.State</span></td>
+                        <td style="color:var(--cs-text-muted);">@(string.IsNullOrWhiteSpace(run.Summary) ? (run.ErrorMessage ?? "Processing...") : run.Summary)</td>
+                        <td class="mono">@(run.ArtifactHash.Length >= 12 ? run.ArtifactHash[..12] : run.ArtifactHash)</td>
+                        <td style="white-space:nowrap;">@run.CreatedAt.ToLocalTime().ToString("g")</td>
+                        <td><a class="btn btn-sm" href="/app/runs/@run.Id" @onclick:stopPropagation="true">Inspect</a></td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<WorkspaceDto> workspaces = [];
+    private IReadOnlyList<ProjectDto> projects = [];
+    private IReadOnlyList<AnalysisRunDto> runs = [];
+    private Guid selectedProjectId;
+    private string newProjectName = string.Empty;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isUploading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            workspaces = await Api.GetWorkspacesAsync();
+            projects = await Api.GetProjectsAsync();
+            if (selectedProjectId == Guid.Empty && projects.Count > 0)
+                selectedProjectId = projects[0].Id;
+            await LoadProjectDataAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Could not reach CodeScope API at {Api.BaseUrl}: {ex.Message}";
+        }
+    }
+
+    private async Task LoadProjectDataAsync()
+    {
+        runs = selectedProjectId != Guid.Empty
+            ? await Api.GetRunsAsync(selectedProjectId)
+            : await Api.GetRunsAsync();
+    }
+
+    private async Task CreateProjectAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newProjectName) || workspaces.Count == 0) return;
+        try
+        {
+            var created = await Api.CreateProjectAsync(workspaces[0].Id, newProjectName.Trim(), "Created in CodeScope workbench.");
+            newProjectName = string.Empty;
+            projects = await Api.GetProjectsAsync();
+            if (created is not null)
+                selectedProjectId = created.Id;
+            await LoadProjectDataAsync();
+            successMessage = $"Created project '{created?.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task HandleFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        if (selectedProjectId == Guid.Empty)
+        {
+            errorMessage = "Please select or create a project first.";
+            return;
+        }
+
+        isUploading = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var file = e.File;
+            await using var stream = file.OpenReadStream(maxAllowedSize: 100 * 1024 * 1024);
+            var artifact = await Api.UploadArtifactAsync(selectedProjectId, file.Name, stream, file.ContentType);
+            var run = await Api.StartAnalysisAsync(selectedProjectId, artifact.Id);
+            successMessage = $"Uploaded {artifact.FileName} and started run {run.Id}.";
+            Nav.NavigateTo($"/app/runs/{run.Id}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isUploading = false;
+        }
+    }
+
+    private void OpenRun(Guid id) => Nav.NavigateTo($"/app/runs/{id}");
+
+    private static string GetBadgeClass(string state) => "badge-" + state.ToLowerInvariant();
+}

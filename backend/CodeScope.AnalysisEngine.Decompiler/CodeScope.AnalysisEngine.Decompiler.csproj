@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CodeScope.AnalysisEngine.Decompiler</RootNamespace>
+    <AssemblyName>CodeScope.AnalysisEngine.Decompiler</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CodeScope.AnalysisEngine\CodeScope.AnalysisEngine.csproj" />
+    <ProjectReference Include="..\CodeScope.Domain\CodeScope.Domain.csproj" />
+    <ProjectReference Include="..\CodeScope.Contracts\CodeScope.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ICSharpCode.Decompiler" />
+  </ItemGroup>
+</Project>

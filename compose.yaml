@@ -1,0 +1,68 @@
+# CodeScope self-hosted stack (PostgreSQL + API + isolated Worker + Blazor Web UI)
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-codescope}
+      POSTGRES_USER: ${POSTGRES_USER:-codescope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-codescope}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      Database__Provider: PostgreSQL
+      ConnectionStrings__CodeScope: Host=postgres;Database=${POSTGRES_DB:-codescope};Username=${POSTGRES_USER:-codescope};Password=${POSTGRES_PASSWORD:-change-me-local-only}
+      SafeIntake__StorageRoot: /data/artifacts
+      Worker__RunEmbedded: "false"
+    volumes:
+      - artifact_data:/data/artifacts
+    ports:
+      - "5080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    environment:
+      Database__Provider: PostgreSQL
+      ConnectionStrings__CodeScope: Host=postgres;Database=${POSTGRES_DB:-codescope};Username=${POSTGRES_USER:-codescope};Password=${POSTGRES_PASSWORD:-change-me-local-only}
+      SafeIntake__StorageRoot: /data/artifacts
+    volumes:
+      - artifact_data:/data/artifacts
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ApiBaseUrl: http://api:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  artifact_data:

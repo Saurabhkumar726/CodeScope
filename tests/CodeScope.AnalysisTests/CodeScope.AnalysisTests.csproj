@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CodeScope.AnalysisTests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\backend\CodeScope.AnalysisEngine\CodeScope.AnalysisEngine.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.AnalysisEngine.Metadata\CodeScope.AnalysisEngine.Metadata.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.AnalysisEngine.Decompiler\CodeScope.AnalysisEngine.Decompiler.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.AnalysisEngine.Source\CodeScope.AnalysisEngine.Source.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.AnalysisEngine.Rules\CodeScope.AnalysisEngine.Rules.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.Contracts\CodeScope.Contracts.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.Domain\CodeScope.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <RootNamespace>CodeScope.Worker</RootNamespace>
+    <AssemblyName>CodeScope.Worker</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CodeScope.Application\CodeScope.Application.csproj" />
+    <ProjectReference Include="..\CodeScope.Infrastructure\CodeScope.Infrastructure.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine\CodeScope.AnalysisEngine.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine.Metadata\CodeScope.AnalysisEngine.Metadata.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine.Decompiler\CodeScope.AnalysisEngine.Decompiler.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine.Source\CodeScope.AnalysisEngine.Source.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine.Rules\CodeScope.AnalysisEngine.Rules.csproj" />
+    <ProjectReference Include="..\CodeScope.Contracts\CodeScope.Contracts.csproj" />
+    <ProjectReference Include="..\CodeScope.Domain\CodeScope.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+</Project>

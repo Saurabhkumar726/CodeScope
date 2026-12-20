@@ -1,0 +1,18 @@
+# CodeScope local quick-start script (starts API + Blazor Web UI with SQLite)
+$ErrorActionPreference = "Stop"
+
+Write-Host "Starting CodeScope API (http://localhost:5080) and Web UI (http://localhost:5180)..." -ForegroundColor Cyan
+$api = Start-Process -FilePath "dotnet" -ArgumentList "run --project backend/CodeScope.API --urls http://localhost:5080" -PassThru -NoNewWindow
+Start-Sleep -Seconds 2
+$web = Start-Process -FilePath "dotnet" -ArgumentList "run --project frontend/CodeScope.Web --urls http://localhost:5180" -PassThru -NoNewWindow
+
+Write-Host "CodeScope Web UI: http://localhost:5180" -ForegroundColor Green
+Write-Host "CodeScope API:    http://localhost:5080/health/ready" -ForegroundColor Green
+Write-Host "Press Ctrl+C to stop both services." -ForegroundColor Yellow
+
+try {
+    Wait-Process -Id $api.Id, $web.Id
+} finally {
+    if (-not $api.HasExited) { Stop-Process -Id $api.Id -Force }
+    if (-not $web.HasExited) { Stop-Process -Id $web.Id -Force }
+}

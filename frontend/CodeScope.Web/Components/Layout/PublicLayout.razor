@@ -1,0 +1,54 @@
+@inherits LayoutComponentBase
+
+<header class="pub-header">
+    <a class="brand" href="/">
+        <span class="brand-mark">CS</span>
+        <span>CodeScope</span>
+    </a>
+    <nav class="pub-nav">
+        <a href="/#capabilities">Features</a>
+        <a href="/#workflow">How it works</a>
+        <a href="/#self-hosting">Self-hosting</a>
+        <a href="/app">Workspace</a>
+    </nav>
+    <div style="display:flex; gap:0.6rem; align-items:center;">
+        <a class="btn btn-primary btn-sm" href="/app">Open Workspace</a>
+    </div>
+</header>
+
+<main>
+    @Body
+</main>
+
+<footer class="pub-footer">
+    <div class="pub-footer-grid">
+        <div>
+            <h4>Product</h4>
+            <ul>
+                <li><a href="/">Overview</a></li>
+                <li><a href="/#capabilities">Features</a></li>
+                <li><a href="/app">Analysis Workspace</a></li>
+            </ul>
+        </div>
+        <div>
+            <h4>Resources</h4>
+            <ul>
+                <li><a href="/#self-hosting">Docker Installation</a></li>
+                <li><a href="/#workflow">Static Analysis Safety</a></li>
+                <li><a href="/app/reports">Reports</a></li>
+            </ul>
+        </div>
+        <div>
+            <h4>Security &amp; Trust</h4>
+            <ul>
+                <li>Static analysis only — no binary execution</li>
+                <li>Local-first storage, zero telemetry</li>
+                <li>Apache-2.0 candidate baseline</li>
+            </ul>
+        </div>
+    </div>
+    <div class="pub-footer-bottom">
+        <span>CodeScope v0.1.0 &middot; Workshop / Field Notes</span>
+        <span>Self-hosted .NET reverse engineering &amp; code intelligence</span>
+    </div>
+</footer>

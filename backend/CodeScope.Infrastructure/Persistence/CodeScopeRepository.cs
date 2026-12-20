@@ -1,0 +1,343 @@
+using CodeScope.Application.Abstractions;
+using CodeScope.Application.Services;
+using CodeScope.Contracts.V1;
+using CodeScope.Domain.Entities;
+using CodeScope.Domain.Enums;
+using CodeScope.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace CodeScope.Infrastructure.Persistence;
+
+public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepository
+{
+    public async Task<IReadOnlyList<WorkspaceDto>> GetWorkspacesAsync(CancellationToken ct = default)
+    {
+        return await db.Workspaces
+            .AsNoTracking()
+            .OrderByDescending(w => w.CreatedAt)
+            .Select(w => new WorkspaceDto(
+                w.Id, w.Name, w.Description, w.OwnerId,
+                w.Projects.Count, w.CreatedAt, w.UpdatedAt))
+            .ToListAsync(ct);
+    }
+
+    public async Task<WorkspaceDto> CreateWorkspaceAsync(CreateWorkspaceRequest request, CancellationToken ct = default)
+    {
+        var workspace = new Workspace
+        {
+            Name = request.Name.Trim(),
+            Description = request.Description?.Trim() ?? string.Empty
+        };
+        db.Workspaces.Add(workspace);
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Action = "workspace.created",
+            Target = workspace.Id.ToString(),
+            Context = workspace.Name
+        });
+        await db.SaveChangesAsync(ct);
+        return new WorkspaceDto(workspace.Id, workspace.Name, workspace.Description, workspace.OwnerId, 0, workspace.CreatedAt, workspace.UpdatedAt);
+    }
+
+    public async Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(Guid? workspaceId = null, CancellationToken ct = default)
+    {
+        var query = db.Projects.AsNoTracking();
+        if (workspaceId.HasValue)
+            query = query.Where(p => p.WorkspaceId == workspaceId.Value);
+
+        return await query
+            .OrderByDescending(p => p.CreatedAt)
+            .Select(p => new ProjectDto(
+                p.Id, p.WorkspaceId, p.Name, p.Description, p.Tags, p.RetentionDays,
+                p.Artifacts.Count, p.AnalysisRuns.Count, p.CreatedAt, p.UpdatedAt))
+            .ToListAsync(ct);
+    }
+
+    public async Task<ProjectDto?> GetProjectAsync(Guid projectId, CancellationToken ct = default)
+    {
+        return await db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == projectId)
+            .Select(p => new ProjectDto(
+                p.Id, p.WorkspaceId, p.Name, p.Description, p.Tags, p.RetentionDays,
+                p.Artifacts.Count, p.AnalysisRuns.Count, p.CreatedAt, p.UpdatedAt))
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<ProjectDto> CreateProjectAsync(CreateProjectRequest request, CancellationToken ct = default)
+    {
+        var project = new Project
+        {
+            WorkspaceId = request.WorkspaceId,
+            Name = request.Name.Trim(),
+            Description = request.Description?.Trim() ?? string.Empty,
+            Tags = request.Tags?.Trim() ?? string.Empty,
+            RetentionDays = request.RetentionDays > 0 ? request.RetentionDays : 90
+        };
+        db.Projects.Add(project);
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Action = "project.created",
+            Target = project.Id.ToString(),
+            Context = project.Name
+        });
+        await db.SaveChangesAsync(ct);
+        return new ProjectDto(project.Id, project.WorkspaceId, project.Name, project.Description,
+            project.Tags, project.RetentionDays, 0, 0, project.CreatedAt, project.UpdatedAt);
+    }
+
+    public async Task<ArtifactDto> AddArtifactAsync(Artifact artifact, CancellationToken ct = default)
+    {
+        db.Artifacts.Add(artifact);
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Action = "artifact.uploaded",
+            Target = artifact.Id.ToString(),
+            Context = $"{artifact.FileName} ({artifact.Sha256Hash[..Math.Min(12, artifact.Sha256Hash.Length)]})"
+        });
+        await db.SaveChangesAsync(ct);
+        return MapArtifact(artifact);
+    }
+
+    public Task<Artifact?> GetArtifactEntityAsync(Guid artifactId, CancellationToken ct = default) =>
+        db.Artifacts.FirstOrDefaultAsync(a => a.Id == artifactId, ct);
+
+    public async Task<IReadOnlyList<ArtifactDto>> GetProjectArtifactsAsync(Guid projectId, CancellationToken ct = default)
+    {
+        var items = await db.Artifacts.AsNoTracking()
+            .Where(a => a.ProjectId == projectId)
+            .OrderByDescending(a => a.UploadedAt)
+            .ToListAsync(ct);
+        return items.Select(MapArtifact).ToList();
+    }
+
+    public async Task<AnalysisRunDto> CreateAnalysisRunAsync(Guid projectId, Guid artifactId, string engineProfile, CancellationToken ct = default)
+    {
+        var run = new AnalysisRun
+        {
+            ProjectId = projectId,
+            ArtifactId = artifactId,
+            EngineProfile = string.IsNullOrWhiteSpace(engineProfile) ? "full" : engineProfile,
+            State = AnalysisRunState.Queued,
+            Stages =
+            [
+                new AnalysisStage { StageKey = "intake", DisplayName = "Intake & Classification", State = AnalysisStageState.Pending },
+                new AnalysisStage { StageKey = "extract", DisplayName = "Safe Extraction", State = AnalysisStageState.Pending },
+                new AnalysisStage { StageKey = "metadata", DisplayName = "Metadata Analysis", State = AnalysisStageState.Pending },
+                new AnalysisStage { StageKey = "source", DisplayName = "Roslyn Source Analysis", State = AnalysisStageState.Pending },
+                new AnalysisStage { StageKey = "rules", DisplayName = "Static Rules & Metrics", State = AnalysisStageState.Pending },
+                new AnalysisStage { StageKey = "persist", DisplayName = "Persist Snapshot", State = AnalysisStageState.Pending }
+            ]
+        };
+
+        db.AnalysisRuns.Add(run);
+        await db.SaveChangesAsync(ct);
+        return (await GetAnalysisRunAsync(run.Id, ct))!;
+    }
+
+    public async Task<AnalysisRunDto?> GetAnalysisRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        var run = await db.AnalysisRuns.AsNoTracking()
+            .Include(r => r.Artifact)
+            .Include(r => r.Stages)
+            .Include(r => r.Metrics)
+            .FirstOrDefaultAsync(r => r.Id == runId, ct);
+
+        return run is null ? null : MapRun(run);
+    }
+
+    public async Task<IReadOnlyList<AnalysisRunDto>> GetAnalysisRunsAsync(Guid? projectId = null, CancellationToken ct = default)
+    {
+        var query = db.AnalysisRuns.AsNoTracking()
+            .Include(r => r.Artifact)
+            .Include(r => r.Stages)
+            .Include(r => r.Metrics)
+            .AsQueryable();
+
+        if (projectId.HasValue)
+            query = query.Where(r => r.ProjectId == projectId.Value);
+
+        var runs = await query.OrderByDescending(r => r.CreatedAt).Take(100).ToListAsync(ct);
+        return runs.Select(MapRun).ToList();
+    }
+
+    public async Task<bool> RequestCancelRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        var run = await db.AnalysisRuns.FirstOrDefaultAsync(r => r.Id == runId, ct);
+        if (run is null) return false;
+        run.CancellationRequested = true;
+        if (run.State == AnalysisRunState.Queued)
+        {
+            run.State = AnalysisRunState.Cancelled;
+            run.CompletedAt = DateTimeOffset.UtcNow;
+            run.Summary = "Cancelled before execution.";
+        }
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<AssemblyDto>> GetAssembliesAsync(Guid runId, CancellationToken ct = default)
+    {
+        return await db.Assemblies.AsNoTracking()
+            .Where(a => a.AnalysisRunId == runId)
+            .Select(a => new AssemblyDto(
+                a.Id, a.AnalysisRunId, a.Name, a.Version, a.Culture, a.PublicKeyToken,
+                a.TargetFramework, a.ModuleName, a.RuntimeVersion, a.IsManaged, a.Classification,
+                a.Types.Count))
+            .ToListAsync(ct);
+    }
+
+    public async Task<PagedResult<TypeDto>> GetTypesAsync(Guid assemblyId, string? search, int page, int pageSize, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 10, 200);
+
+        var query = db.Types.AsNoTracking().Where(t => t.AssemblyId == assemblyId);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(t => t.FullName.Contains(term) || t.Name.Contains(term) || t.Namespace.Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(t => t.Namespace).ThenBy(t => t.Name)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new TypeDto(
+                t.Id, t.AssemblyId, t.Namespace, t.Name, t.FullName, t.Kind, t.Visibility,
+                t.MetadataToken, t.BaseType,
+                string.IsNullOrEmpty(t.Interfaces) ? Array.Empty<string>() : t.Interfaces.Split(", ", StringSplitOptions.RemoveEmptyEntries),
+                t.SourceLocation, t.Members.Count))
+            .ToListAsync(ct);
+
+        return new PagedResult<TypeDto>(items, total, page, pageSize);
+    }
+
+    public async Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid typeId, CancellationToken ct = default)
+    {
+        return await db.Members.AsNoTracking()
+            .Where(m => m.TypeId == typeId)
+            .OrderBy(m => m.Kind).ThenBy(m => m.Name)
+            .Select(m => new MemberDto(
+                m.Id, m.TypeId, m.Name, m.Kind, m.Signature, m.ReturnType, m.Visibility, m.MetadataToken, m.SourceLocation))
+            .ToListAsync(ct);
+    }
+
+    public async Task<(AnalyzedMember Member, AnalyzedType Type, AnalyzedAssembly Assembly, Artifact Artifact)?> GetMemberForDecompileAsync(Guid memberId, CancellationToken ct = default)
+    {
+        var member = await db.Members.AsNoTracking()
+            .Include(m => m.Type)
+                .ThenInclude(t => t!.Assembly)
+                    .ThenInclude(a => a!.AnalysisRun)
+                        .ThenInclude(r => r!.Artifact)
+            .FirstOrDefaultAsync(m => m.Id == memberId, ct);
+
+        if (member?.Type?.Assembly?.AnalysisRun?.Artifact is null)
+            return null;
+
+        return (member, member.Type, member.Type.Assembly, member.Type.Assembly.AnalysisRun.Artifact);
+    }
+
+    public async Task<DependencyGraphDto> GetDependencyGraphAsync(Guid runId, CancellationToken ct = default)
+    {
+        var deps = await db.Dependencies.AsNoTracking()
+            .Where(d => d.AnalysisRunId == runId)
+            .ToListAsync(ct);
+
+        var nodeMap = new Dictionary<string, DependencyNodeDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in deps)
+        {
+            nodeMap.TryAdd(d.SourceName, new DependencyNodeDto(d.SourceName, d.SourceName, "source"));
+            nodeMap.TryAdd(d.TargetName, new DependencyNodeDto(d.TargetName, d.TargetName, d.Kind.ToString()));
+        }
+
+        var edges = deps.Select(d => new DependencyEdgeDto(
+            d.SourceName, d.TargetName, d.Kind.ToString(), d.Version, d.Evidence, d.IsInferred, d.Confidence.ToString()))
+            .ToList();
+
+        var cycles = DependencyCycleDetector.FindCycles(deps);
+        return new DependencyGraphDto(runId, nodeMap.Values.ToList(), edges, cycles);
+    }
+
+    public async Task<IReadOnlyList<FindingDto>> GetFindingsAsync(Guid runId, string? severity = null, CancellationToken ct = default)
+    {
+        var query = db.Findings.AsNoTracking().Where(f => f.AnalysisRunId == runId);
+        if (!string.IsNullOrWhiteSpace(severity) && Enum.TryParse<FindingSeverity>(severity, true, out var sev))
+            query = query.Where(f => f.Severity == sev);
+
+        var items = await query.OrderByDescending(f => f.Severity).ToListAsync(ct);
+        return items.Select(f => new FindingDto(
+            f.Id, f.AnalysisRunId, f.RuleId, f.RuleVersion, f.Title,
+            f.Severity.ToString(), f.Confidence.ToString(), f.Location,
+            f.Evidence, f.Explanation, f.IsInferred, f.ReviewStatus.ToString()))
+            .ToList();
+    }
+
+    public async Task<ReportDto> SaveReportAsync(Report report, CancellationToken ct = default)
+    {
+        db.Reports.Add(report);
+        await db.SaveChangesAsync(ct);
+        return MapReport(report);
+    }
+
+    public Task<Report?> GetReportEntityAsync(Guid reportId, CancellationToken ct = default) =>
+        db.Reports.FirstOrDefaultAsync(r => r.Id == reportId, ct);
+
+    public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(Guid? runId = null, CancellationToken ct = default)
+    {
+        var query = db.Reports.AsNoTracking();
+        if (runId.HasValue)
+            query = query.Where(r => r.AnalysisRunId == runId.Value);
+        var items = await query.OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
+        return items.Select(MapReport).ToList();
+    }
+
+    public async Task<bool> CheckDatabaseHealthAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await db.Database.CanConnectAsync(ct);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<Guid?> ClaimNextQueuedRunAsync(CancellationToken ct = default)
+    {
+        var run = await db.AnalysisRuns
+            .Where(r => r.State == AnalysisRunState.Queued && !r.CancellationRequested)
+            .OrderBy(r => r.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        return run?.Id;
+    }
+
+    private static ArtifactDto MapArtifact(Artifact a) => new(
+        a.Id, a.ProjectId, a.FileName, a.Sha256Hash, a.SizeBytes, a.ContentType, a.Classification.ToString(), a.UploadedAt);
+
+    private static AnalysisRunDto MapRun(AnalysisRun r) => new(
+        r.Id, r.ProjectId, r.ArtifactId,
+        r.Artifact?.FileName ?? "unknown",
+        r.Artifact?.Sha256Hash ?? string.Empty,
+        r.State.ToString(), r.EngineProfile, r.EngineVersion,
+        r.Summary, r.ErrorMessage, r.CreatedAt, r.StartedAt, r.CompletedAt,
+        r.Stages.OrderBy(s => s.StageKey switch
+        {
+            "intake" => 1,
+            "extract" => 2,
+            "metadata" => 3,
+            "source" => 4,
+            "rules" => 5,
+            "persist" => 6,
+            _ => 99
+        }).Select(s => new AnalysisStageDto(
+            s.Id, s.StageKey, s.DisplayName, s.State.ToString(), s.ProgressPercent,
+            s.AnalyzerId, s.AnalyzerVersion, s.Diagnostics, s.StartedAt, s.CompletedAt)).ToList(),
+        r.Metrics.ToDictionary(m => m.Key, m => m.Value));
+
+    private static ReportDto MapReport(Report r) => new(
+        r.Id, r.AnalysisRunId, r.Format.ToString(), r.Status.ToString(),
+        r.Checksum, r.CreatedAt, $"/api/v1/reports/{r.Id}/download");
+}

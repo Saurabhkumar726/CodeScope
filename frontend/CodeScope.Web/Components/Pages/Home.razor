@@ -1,0 +1,86 @@
+@page "/"
+@layout PublicLayout
+
+<section class="hero">
+    <div class="eyebrow">Open-Source Product &middot; Self-Hosted .NET Workbench</div>
+    <h1>Understand the software you inherit.</h1>
+    <p class="lead">
+        Inspect supported .NET assemblies and C# source snapshots, reconstruct readable code where supported,
+        map dependencies with provenance, and generate durable technical reports — all inside your own infrastructure.
+    </p>
+    <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+        <a class="btn btn-primary" href="/app">Get started</a>
+        <a class="btn" href="#capabilities">Explore features</a>
+    </div>
+
+    <div class="pillar-strip">
+        <div class="pillar pillar-inspect">INSPECT</div>
+        <div class="pillar pillar-understand">UNDERSTAND</div>
+        <div class="pillar pillar-document">DOCUMENT</div>
+    </div>
+</section>
+
+<section class="section" id="capabilities">
+    <h2>Core capabilities</h2>
+    <div class="grid-3">
+        <div class="card">
+            <h3>Managed Metadata</h3>
+            <p>ECMA-335 PE/CLI inspection via PEReader and MetadataReader: assembly identity, target framework, references, types, members and tokens.</p>
+        </div>
+        <div class="card">
+            <h3>Decompiler &amp; Reconstruction</h3>
+            <p>On-demand bounded C# reconstruction via ICSharpCode.Decompiler with explicit limitation notes and safe fallback.</p>
+        </div>
+        <div class="card">
+            <h3>Roslyn Source Analysis</h3>
+            <p>Parse C# source snapshots and project references without executing MSBuild, restore scripts or repository-controlled targets.</p>
+        </div>
+        <div class="card">
+            <h3>Dependency Graph</h3>
+            <p>Typed edges for assembly references, project references, inheritance and interface implementations with automatic cycle detection.</p>
+        </div>
+        <div class="card">
+            <h3>Static Findings &amp; Evidence</h3>
+            <p>Versioned rule engine reporting rule ID, severity, confidence, location and verifiable evidence for every finding.</p>
+        </div>
+        <div class="card">
+            <h3>Durable Reports</h3>
+            <p>Immutable analysis runs exported as clean JSON or standalone HTML snapshots with SHA-256 checksums.</p>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="workflow">
+    <h2>How it works</h2>
+    <div class="grid-3">
+        <div class="card">
+            <div class="eyebrow">01 / Intake</div>
+            <h3>Import an authorized artifact</h3>
+            <p>Upload a .DLL, .EXE, .CS, .CSPROJ or source .ZIP. Signatures, sizes and SHA-256 hashes are validated outside the public web root.</p>
+        </div>
+        <div class="card">
+            <div class="eyebrow">02 / Analyze</div>
+            <h3>Run static analysis</h3>
+            <p>Safe extraction, metadata reading, Roslyn parsing and baseline rules execute against an immutable AnalysisRun ID.</p>
+        </div>
+        <div class="card">
+            <div class="eyebrow">03 / Explore</div>
+            <h3>Review evidence &amp; export</h3>
+            <p>Browse types, decompile supported methods, inspect dependency cycles and export JSON or HTML documentation.</p>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="self-hosting">
+    <h2>Run CodeScope on your own infrastructure</h2>
+    <p style="color:var(--cs-text-muted); max-width:680px; margin-bottom:1rem;">
+        Every instance is self-hosted and local-first. Telemetry is off by default and artifacts stay under your control.
+    </p>
+    <div class="code-panel" style="max-height:180px;"># Windows PowerShell
+.\scripts\setup.ps1
+docker compose up -d
+
+# Linux / macOS
+./scripts/setup.sh
+docker compose up -d</div>
+</section>

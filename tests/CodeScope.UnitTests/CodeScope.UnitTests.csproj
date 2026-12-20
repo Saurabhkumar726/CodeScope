@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CodeScope.UnitTests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\backend\CodeScope.Domain\CodeScope.Domain.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.Contracts\CodeScope.Contracts.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.Application\CodeScope.Application.csproj" />
+    <ProjectReference Include="..\..\backend\CodeScope.AnalysisEngine\CodeScope.AnalysisEngine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

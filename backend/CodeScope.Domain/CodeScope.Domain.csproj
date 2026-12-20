@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CodeScope.Domain</RootNamespace>
+    <AssemblyName>CodeScope.Domain</AssemblyName>
+  </PropertyGroup>
+</Project>

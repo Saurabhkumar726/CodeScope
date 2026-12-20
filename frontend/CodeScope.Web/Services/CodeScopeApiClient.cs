@@ -1,0 +1,116 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using CodeScope.Contracts.V1;
+
+namespace CodeScope.Web.Services;
+
+public sealed class CodeScopeApiClient(HttpClient http)
+{
+    public string BaseUrl => http.BaseAddress?.ToString().TrimEnd('/') ?? string.Empty;
+
+    public async Task<SystemHealthDto?> GetHealthAsync()
+    {
+        try
+        {
+            return await http.GetFromJsonAsync<SystemHealthDto>("/health/ready");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<IReadOnlyList<WorkspaceDto>> GetWorkspacesAsync() =>
+        await http.GetFromJsonAsync<List<WorkspaceDto>>("/api/v1/workspaces") ?? [];
+
+    public async Task<WorkspaceDto?> CreateWorkspaceAsync(string name, string description)
+    {
+        var resp = await http.PostAsJsonAsync("/api/v1/workspaces", new CreateWorkspaceRequest(name, description));
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<WorkspaceDto>();
+    }
+
+    public async Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(Guid? workspaceId = null)
+    {
+        var url = workspaceId.HasValue ? $"/api/v1/projects?workspaceId={workspaceId}" : "/api/v1/projects";
+        return await http.GetFromJsonAsync<List<ProjectDto>>(url) ?? [];
+    }
+
+    public async Task<ProjectDto?> CreateProjectAsync(Guid workspaceId, string name, string description, string? tags = null)
+    {
+        var resp = await http.PostAsJsonAsync("/api/v1/projects", new CreateProjectRequest(workspaceId, name, description, tags));
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<ProjectDto>();
+    }
+
+    public async Task<IReadOnlyList<ArtifactDto>> GetArtifactsAsync(Guid projectId) =>
+        await http.GetFromJsonAsync<List<ArtifactDto>>($"/api/v1/projects/{projectId}/artifacts") ?? [];
+
+    public async Task<ArtifactDto> UploadArtifactAsync(Guid projectId, string fileName, Stream stream, string contentType)
+    {
+        using var form = new MultipartFormDataContent();
+        using var content = new StreamContent(stream);
+        content.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+        form.Add(content, "file", fileName);
+
+        var resp = await http.PostAsync($"/api/v1/projects/{projectId}/artifacts", form);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var err = await resp.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(err) ? $"Upload failed ({resp.StatusCode})" : err);
+        }
+        return (await resp.Content.ReadFromJsonAsync<ArtifactDto>())!;
+    }
+
+    public async Task<AnalysisRunDto> StartAnalysisAsync(Guid projectId, Guid artifactId, string profile = "full")
+    {
+        var resp = await http.PostAsJsonAsync($"/api/v1/projects/{projectId}/analysis-runs",
+            new StartAnalysisRunRequest(artifactId, profile));
+        resp.EnsureSuccessStatusCode();
+        return (await resp.Content.ReadFromJsonAsync<AnalysisRunDto>())!;
+    }
+
+    public async Task<IReadOnlyList<AnalysisRunDto>> GetRunsAsync(Guid? projectId = null)
+    {
+        var url = projectId.HasValue ? $"/api/v1/analysis-runs?projectId={projectId}" : "/api/v1/analysis-runs";
+        return await http.GetFromJsonAsync<List<AnalysisRunDto>>(url) ?? [];
+    }
+
+    public async Task<AnalysisRunDto?> GetRunAsync(Guid runId) =>
+        await http.GetFromJsonAsync<AnalysisRunDto>($"/api/v1/analysis-runs/{runId}");
+
+    public async Task<IReadOnlyList<AssemblyDto>> GetAssembliesAsync(Guid runId) =>
+        await http.GetFromJsonAsync<List<AssemblyDto>>($"/api/v1/analysis-runs/{runId}/assemblies") ?? [];
+
+    public async Task<PagedResult<TypeDto>> GetTypesAsync(Guid assemblyId, string? search = null, int page = 1, int pageSize = 50)
+    {
+        var q = string.IsNullOrWhiteSpace(search) ? "" : $"&search={Uri.EscapeDataString(search)}";
+        return await http.GetFromJsonAsync<PagedResult<TypeDto>>($"/api/v1/assemblies/{assemblyId}/types?page={page}&pageSize={pageSize}{q}")
+               ?? new PagedResult<TypeDto>([], 0, page, pageSize);
+    }
+
+    public async Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid typeId) =>
+        await http.GetFromJsonAsync<List<MemberDto>>($"/api/v1/types/{typeId}/members") ?? [];
+
+    public async Task<DecompileResultDto?> DecompileMemberAsync(Guid memberId) =>
+        await http.GetFromJsonAsync<DecompileResultDto>($"/api/v1/members/{memberId}/decompile");
+
+    public async Task<DependencyGraphDto?> GetDependenciesAsync(Guid runId) =>
+        await http.GetFromJsonAsync<DependencyGraphDto>($"/api/v1/analysis-runs/{runId}/dependencies");
+
+    public async Task<IReadOnlyList<FindingDto>> GetFindingsAsync(Guid runId) =>
+        await http.GetFromJsonAsync<List<FindingDto>>($"/api/v1/analysis-runs/{runId}/findings") ?? [];
+
+    public async Task<ReportDto> GenerateReportAsync(Guid runId, string format)
+    {
+        var resp = await http.PostAsJsonAsync($"/api/v1/analysis-runs/{runId}/reports", new GenerateReportRequest(format));
+        resp.EnsureSuccessStatusCode();
+        return (await resp.Content.ReadFromJsonAsync<ReportDto>())!;
+    }
+
+    public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(Guid? runId = null)
+    {
+        var url = runId.HasValue ? $"/api/v1/reports?runId={runId}" : "/api/v1/reports";
+        return await http.GetFromJsonAsync<List<ReportDto>>(url) ?? [];
+    }
+}

@@ -1,0 +1,49 @@
+@inherits LayoutComponentBase
+@inject CodeScopeApiClient Api
+
+<div class="app-shell">
+    <header class="app-topbar">
+        <div style="display:flex; align-items:center; gap:1rem;">
+            <a class="brand" href="/" style="color:#F4F1E8; font-size:1.05rem;">
+                <span class="brand-mark" style="background:#FAF8F3; color:#202725;">CS</span>
+                <span>CodeScope</span>
+            </a>
+            <span style="color:#7A8682;">/</span>
+            <span style="font-size:0.88rem; color:#D7D2C6;">Engineering Workbench</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:0.75rem;">
+            <span class="badge @(health?.Status == "Healthy" ? "badge-healthy" : "badge-failed")">
+                @(health?.Status ?? "Connecting")
+            </span>
+            <a href="/" class="btn btn-sm" style="background:#2c3532; border-color:#44504c; color:#F4F1E8;">Home</a>
+        </div>
+    </header>
+
+    <aside class="app-sidebar">
+        <div class="nav-section">Workspace</div>
+        <NavLink class="nav-link-item" href="/app" Match="NavLinkMatch.All">Dashboard &amp; Intake</NavLink>
+        <NavLink class="nav-link-item" href="/app/reports">Reports</NavLink>
+        <div class="nav-section" style="margin-top:0.85rem;">Safety Model</div>
+        <div style="padding:0.4rem 1rem; font-size:0.8rem; color:#5C6561;">
+            Static analysis only. Uploaded assemblies and build scripts are never executed.
+        </div>
+    </aside>
+
+    <main class="app-main">
+        @Body
+    </main>
+
+    <footer class="app-status">
+        <span>CodeScope v@(health?.Version ?? "0.1.0") &middot; API: @(health?.Database ?? "checking") &middot; Worker: @(health?.Worker ?? "checking")</span>
+        <span>Env: @(health?.Environment ?? "local")</span>
+    </footer>
+</div>
+
+@code {
+    private SystemHealthDto? health;
+
+    protected override async Task OnInitializedAsync()
+    {
+        health = await Api.GetHealthAsync();
+    }
+}

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CodeScope.Contracts</RootNamespace>
+    <AssemblyName>CodeScope.Contracts</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,323 @@
+@page "/app/runs/{RunId:guid}"
+@layout AppLayout
+@inject CodeScopeApiClient Api
+@implements IDisposable
+
+<div class="page-header">
+    <div>
+        <div style="font-size:0.82rem; color:var(--cs-slate); margin-bottom:0.2rem;">
+            <a href="/app">&larr; Back to Dashboard</a>
+        </div>
+        <h1>@(run?.ArtifactFileName ?? "Loading analysis run...")</h1>
+        @if (run is not null)
+        {
+            <p class="mono">Run @run.Id &middot; SHA-256 @run.ArtifactHash</p>
+        }
+    </div>
+    @if (run is not null)
+    {
+        <div style="display:flex; gap:0.5rem; align-items:center;">
+            <span class="badge badge-@run.State.ToLowerInvariant()">@run.State</span>
+            <button class="btn btn-sm" @onclick='() => ExportReportAsync("json")'>Export JSON</button>
+            <button class="btn btn-primary btn-sm" @onclick='() => ExportReportAsync("html")'>Export HTML</button>
+        </div>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="notice notice-ok">@message</div>
+}
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="notice">@error</div>
+}
+
+@if (run is not null)
+{
+    <div class="tabs">
+        <button class="tab-btn @(activeTab == "overview" ? "active" : "")" @onclick='() => activeTab = "overview"'>Overview &amp; Stages</button>
+        <button class="tab-btn @(activeTab == "explorer" ? "active" : "")" @onclick='() => activeTab = "explorer"'>Assembly Explorer (@assemblies.Sum(a => a.TypeCount) types)</button>
+        <button class="tab-btn @(activeTab == "deps" ? "active" : "")" @onclick='() => activeTab = "deps"'>Dependencies (@(graph?.Edges.Count ?? 0))</button>
+        <button class="tab-btn @(activeTab == "findings" ? "active" : "")" @onclick='() => activeTab = "findings"'>Findings (@findings.Count)</button>
+    </div>
+
+    @if (activeTab == "overview")
+    {
+        <div class="table-wrap" style="margin-bottom:1rem;">
+            <table class="cs-table">
+                <thead>
+                    <tr>
+                        <th>Stage</th>
+                        <th>State</th>
+                        <th>Analyzer</th>
+                        <th>Diagnostics</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in run.Stages)
+                    {
+                        <tr>
+                            <td><strong>@s.DisplayName</strong></td>
+                            <td><span class="badge badge-@s.State.ToLowerInvariant()">@s.State</span></td>
+                            <td class="mono">@s.AnalyzerId @(string.IsNullOrEmpty(s.AnalyzerVersion) ? "" : $"v{s.AnalyzerVersion}")</td>
+                            <td style="color:var(--cs-text-muted);">@s.Diagnostics</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (run.Metrics.Count > 0)
+        {
+            <div class="grid-3">
+                @foreach (var kv in run.Metrics)
+                {
+                    <div class="card">
+                        <div class="eyebrow" style="margin-bottom:0.2rem;">@kv.Key</div>
+                        <div style="font-size:1.35rem; font-weight:600; font-family:var(--cs-font-mono);">@kv.Value</div>
+                    </div>
+                }
+            </div>
+        }
+    }
+    else if (activeTab == "explorer")
+    {
+        <div class="split-explorer">
+            <div class="card" style="padding:0.75rem; overflow-y:auto; max-height:600px;">
+                <input class="input" style="width:100%; margin-bottom:0.65rem;" placeholder="Filter types..." @bind="typeSearch" @bind:event="oninput" @bind:after="LoadTypesAsync" />
+                @foreach (var asm in assemblies)
+                {
+                    <div style="font-weight:600; font-size:0.86rem; margin:0.35rem 0;">@asm.Name <span class="mono" style="color:var(--cs-slate);">v@asm.Version</span></div>
+                }
+                @foreach (var t in types)
+                {
+                    <div @onclick="() => SelectTypeAsync(t)"
+                         style="padding:0.35rem 0.5rem; font-size:0.84rem; cursor:pointer; border-radius:2px; background:@(selectedType?.Id == t.Id ? "#EBE6DA" : "transparent"); border-left:2px solid @(selectedType?.Id == t.Id ? "var(--cs-oxide)" : "transparent");">
+                        <div class="mono" style="font-weight:600;">@t.Name</div>
+                        <div style="font-size:0.74rem; color:var(--cs-slate);">@t.Namespace &middot; @t.Kind &middot; @t.MemberCount members</div>
+                    </div>
+                }
+            </div>
+
+            <div class="card" style="overflow:auto;">
+                @if (selectedType is null)
+                {
+                    <p style="color:var(--cs-text-muted);">Select a type on the left to inspect its metadata, members, and decompiled C# code.</p>
+                }
+                else
+                {
+                    <h3 class="mono" style="margin-bottom:0.2rem;">@selectedType.FullName</h3>
+                    <p style="font-size:0.84rem; color:var(--cs-slate); margin-bottom:0.75rem;">
+                        @selectedType.Visibility @selectedType.Kind &middot; Token <span class="mono">@selectedType.MetadataToken</span>
+                        @if (!string.IsNullOrEmpty(selectedType.BaseType))
+                        {
+                            <span> &middot; Base: <span class="mono">@selectedType.BaseType</span></span>
+                        }
+                    </p>
+
+                    <div class="table-wrap" style="margin-bottom:1rem;">
+                        <table class="cs-table">
+                            <thead>
+                                <tr><th>Member</th><th>Kind</th><th>Signature</th><th>Action</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var m in members)
+                                {
+                                    <tr>
+                                        <td class="mono"><strong>@m.Name</strong></td>
+                                        <td>@m.Kind</td>
+                                        <td class="mono" style="color:var(--cs-text-muted);">@m.Signature</td>
+                                        <td>
+                                            @if (m.Kind is "method" or "constructor" && !m.MetadataToken.StartsWith("src:"))
+                                            {
+                                                <button class="btn btn-sm" @onclick="() => DecompileAsync(m)">Decompile</button>
+                                            }
+                                            else if (!string.IsNullOrEmpty(m.SourceLocation))
+                                            {
+                                                <span class="mono" style="font-size:0.78rem; color:var(--cs-slate);">@m.SourceLocation</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if (decompileResult is not null)
+                    {
+                        <div style="margin-bottom:0.4rem; display:flex; justify-content:space-between; align-items:center;">
+                            <strong>Reconstructed C# &mdash; @decompileResult.MemberName</strong>
+                            <span class="badge @(decompileResult.IsReconstructed ? "badge-completed" : "badge-medium")">
+                                @(decompileResult.IsReconstructed ? "Decompiled" : "Fallback")
+                            </span>
+                        </div>
+                        <div class="code-panel">@decompileResult.Code</div>
+                        <div style="font-size:0.78rem; color:var(--cs-slate); margin-top:0.4rem;">
+                            @string.Join(" ", decompileResult.Limitations)
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+    else if (activeTab == "deps")
+    {
+        @if (graph is not null && graph.CircularChains.Count > 0)
+        {
+            <div class="notice notice-warn">
+                <strong>Circular reference candidate(s) detected:</strong>
+                @foreach (var chain in graph.CircularChains)
+                {
+                    <div class="mono">@string.Join(" -> ", chain)</div>
+                }
+            </div>
+        }
+        <div class="table-wrap">
+            <table class="cs-table">
+                <thead>
+                    <tr><th>Source</th><th>Target</th><th>Kind</th><th>Version</th><th>Provenance</th><th>Evidence</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var edge in graph?.Edges ?? [])
+                    {
+                        <tr>
+                            <td class="mono">@edge.Source</td>
+                            <td class="mono">@edge.Target</td>
+                            <td>@edge.Kind</td>
+                            <td class="mono">@edge.Version</td>
+                            <td><span class="badge @(edge.IsInferred ? "badge-medium" : "badge-completed")">@(edge.IsInferred ? "Inferred" : "Observed")</span></td>
+                            <td class="mono" style="color:var(--cs-slate);">@edge.Evidence</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (activeTab == "findings")
+    {
+        <div class="table-wrap">
+            <table class="cs-table">
+                <thead>
+                    <tr><th>Rule</th><th>Severity</th><th>Title</th><th>Location</th><th>Evidence</th></tr>
+                </thead>
+                <tbody>
+                    @if (findings.Count == 0)
+                    {
+                        <tr><td colspan="5" style="text-align:center; padding:1.25rem; color:var(--cs-text-muted);">No baseline findings reported for this run.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var f in findings)
+                        {
+                            <tr>
+                                <td class="mono">@f.RuleId</td>
+                                <td><span class="badge badge-@f.Severity.ToLowerInvariant()">@f.Severity</span></td>
+                                <td><strong>@f.Title</strong><div style="font-size:0.82rem; color:var(--cs-text-muted);">@f.Explanation</div></td>
+                                <td class="mono">@f.Location</td>
+                                <td style="color:var(--cs-text-muted);">@f.Evidence</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public Guid RunId { get; set; }
+
+    private AnalysisRunDto? run;
+    private IReadOnlyList<AssemblyDto> assemblies = [];
+    private IReadOnlyList<TypeDto> types = [];
+    private TypeDto? selectedType;
+    private IReadOnlyList<MemberDto> members = [];
+    private DecompileResultDto? decompileResult;
+    private DependencyGraphDto? graph;
+    private IReadOnlyList<FindingDto> findings = [];
+    private string activeTab = "overview";
+    private string typeSearch = string.Empty;
+    private string? message;
+    private string? error;
+    private Timer? pollTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAllAsync();
+        if (run is not null && run.State is "Queued" or "Validating" or "Analyzing" or "Persisting")
+        {
+            pollTimer = new Timer(async _ =>
+            {
+                await InvokeAsync(async () =>
+                {
+                    await LoadAllAsync();
+                    StateHasChanged();
+                    if (run?.State is "Completed" or "CompletedWithWarnings" or "Failed" or "Cancelled")
+                    {
+                        pollTimer?.Dispose();
+                        pollTimer = null;
+                    }
+                });
+            }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private async Task LoadAllAsync()
+    {
+        try
+        {
+            run = await Api.GetRunAsync(RunId);
+            if (run is null) return;
+            assemblies = await Api.GetAssembliesAsync(RunId);
+            graph = await Api.GetDependenciesAsync(RunId);
+            findings = await Api.GetFindingsAsync(RunId);
+            await LoadTypesAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task LoadTypesAsync()
+    {
+        if (assemblies.Count == 0) return;
+        var res = await Api.GetTypesAsync(assemblies[0].Id, typeSearch, 1, 100);
+        types = res.Items;
+    }
+
+    private async Task SelectTypeAsync(TypeDto type)
+    {
+        selectedType = type;
+        decompileResult = null;
+        members = await Api.GetMembersAsync(type.Id);
+    }
+
+    private async Task DecompileAsync(MemberDto member)
+    {
+        try
+        {
+            decompileResult = await Api.DecompileMemberAsync(member.Id);
+        }
+        catch (Exception ex)
+        {
+            error = $"Decompilation failed: {ex.Message}";
+        }
+    }
+
+    private async Task ExportReportAsync(string format)
+    {
+        try
+        {
+            var report = await Api.GenerateReportAsync(RunId, format);
+            message = $"Generated {report.Format} report (SHA-256 {report.Checksum[..12]}...). Download: {Api.BaseUrl}{report.DownloadUrl}";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    public void Dispose() => pollTimer?.Dispose();
+}
