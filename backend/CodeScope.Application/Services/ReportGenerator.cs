@@ -87,4 +87,78 @@ public sealed class ReportGenerator : IReportGenerator
         sb.AppendLine("</body></html>");
         return sb.ToString();
     }
+
+    public string GenerateSarif(AnalysisRunDto run, IReadOnlyList<FindingDto> findings)
+    {
+        var rules = findings
+            .GroupBy(f => f.RuleId, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var first = g.First();
+                return new
+                {
+                    id = first.RuleId,
+                    shortDescription = new { text = first.Title },
+                    fullDescription = new { text = first.Explanation },
+                    defaultConfiguration = new { level = MapSarifLevel(first.Severity) },
+                    properties = new { version = first.RuleVersion }
+                };
+            })
+            .ToList();
+
+        var results = findings.Select(f => new
+        {
+            ruleId = f.RuleId,
+            level = MapSarifLevel(f.Severity),
+            message = new { text = $"{f.Title}. Evidence: {f.Evidence}" },
+            locations = new[]
+            {
+                new
+                {
+                    physicalLocation = new
+                    {
+                        artifactLocation = new { uri = string.IsNullOrWhiteSpace(f.Location) ? run.ArtifactFileName : f.Location }
+                    }
+                }
+            },
+            properties = new
+            {
+                confidence = f.Confidence,
+                isInferred = f.IsInferred,
+                analysisRunId = run.Id,
+                artifactHash = run.ArtifactHash
+            }
+        }).ToList();
+
+        var sarif = new
+        {
+            version = "2.1.0",
+            runs = new[]
+            {
+                new
+                {
+                    tool = new
+                    {
+                        driver = new
+                        {
+                            name = "CodeScope",
+                            version = run.EngineVersion,
+                            informationUri = "https://github.com/Saurabhkumar726/CodeScope",
+                            rules
+                        }
+                    },
+                    results
+                }
+            }
+        };
+
+        return JsonSerializer.Serialize(sarif, JsonOptions);
+    }
+
+    private static string MapSarifLevel(string severity) => severity.ToLowerInvariant() switch
+    {
+        "critical" or "high" => "error",
+        "medium" => "warning",
+        _ => "note"
+    };
 }

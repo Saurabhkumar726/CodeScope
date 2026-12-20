@@ -4,6 +4,7 @@ using System.Reflection.PortableExecutable;
 using CodeScope.Contracts.V1;
 using ICSharpCode.Decompiler;
 using ICSharpCode.Decompiler.CSharp;
+using ICSharpCode.Decompiler.Disassembler;
 using ICSharpCode.Decompiler.Metadata;
 using ICSharpCode.Decompiler.TypeSystem;
 
@@ -123,5 +124,64 @@ public sealed class DecompilerService
         }
 
         return DecompileType(assemblyPath, memberId, typeFullName, memberName);
+    }
+
+    public DecompileResultDto DisassembleMethodIlByToken(
+        string assemblyPath,
+        Guid memberId,
+        string typeFullName,
+        string memberName,
+        string metadataTokenHex)
+    {
+        if (string.IsNullOrWhiteSpace(metadataTokenHex) ||
+            !int.TryParse(metadataTokenHex.Replace("0x", "", StringComparison.OrdinalIgnoreCase),
+                System.Globalization.NumberStyles.HexNumber,
+                null,
+                out var token))
+        {
+            return new DecompileResultDto(
+                memberId, typeFullName, memberName, "il",
+                "// No valid metadata token available for IL disassembly.", false,
+                ["IL disassembly requires a valid ECMA-335 method metadata token."]);
+        }
+
+        try
+        {
+            using var peFile = new PEFile(assemblyPath);
+            var handle = MetadataTokens.EntityHandle(token);
+            if (handle.Kind != HandleKind.MethodDefinition)
+            {
+                return new DecompileResultDto(
+                    memberId, typeFullName, memberName, "il",
+                    "// Selected member is not a MethodDefinition token.", false,
+                    ["Only MethodDefinition tokens can be disassembled to IL."]);
+            }
+
+            var output = new PlainTextOutput();
+            var disassembler = new ReflectionDisassembler(output, CancellationToken.None);
+            disassembler.DisassembleMethod(peFile, (MethodDefinitionHandle)handle);
+            var il = output.ToString();
+
+            var limitations = new List<string>
+            {
+                "Disassembled ECMA-335 CIL instructions directly from PE metadata via ICSharpCode.Decompiler."
+            };
+
+            if (il.Length > MaxDecompiledChars)
+            {
+                il = il[..MaxDecompiledChars] + "\n// ... [CodeScope: IL output truncated at 64,000 characters]";
+                limitations.Add("IL output exceeded 64,000 characters and was truncated for safety.");
+            }
+
+            return new DecompileResultDto(memberId, typeFullName, memberName, "il", il, true, limitations);
+        }
+        catch (Exception ex)
+        {
+            return new DecompileResultDto(
+                memberId, typeFullName, memberName, "il",
+                $"// Unable to disassemble IL for {typeFullName}.{memberName}.\n// Reason: {ex.Message}",
+                false,
+                [$"IL disassembly fallback: {ex.GetType().Name}"]);
+        }
     }
 }

@@ -39,4 +39,6 @@ public interface IReportGenerator
 
     string GenerateHtml(AnalysisRunDto run, IReadOnlyList<AssemblyDto> assemblies,
         DependencyGraphDto graph, IReadOnlyList<FindingDto> findings);
+
+    string GenerateSarif(AnalysisRunDto run, IReadOnlyList<FindingDto> findings);
 }

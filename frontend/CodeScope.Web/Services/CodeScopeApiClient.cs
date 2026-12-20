@@ -101,6 +101,9 @@ public sealed class CodeScopeApiClient(HttpClient http)
     public async Task<DecompileResultDto?> DecompileMemberAsync(Guid memberId) =>
         await http.GetFromJsonAsync<DecompileResultDto>($"/api/v1/members/{memberId}/decompile");
 
+    public async Task<DecompileResultDto?> DisassembleMemberIlAsync(Guid memberId) =>
+        await http.GetFromJsonAsync<DecompileResultDto>($"/api/v1/members/{memberId}/il");
+
     public async Task<DependencyGraphDto?> GetDependenciesAsync(Guid runId) =>
         await http.GetFromJsonAsync<DependencyGraphDto>($"/api/v1/analysis-runs/{runId}/dependencies");
 

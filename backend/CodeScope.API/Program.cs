@@ -228,6 +228,30 @@ v1.MapGet("/members/{id:guid}/decompile", async (
     return Results.Ok(result);
 });
 
+v1.MapGet("/members/{id:guid}/il", async (
+    Guid id,
+    ICodeScopeRepository repo,
+    IArtifactStorage storage,
+    DecompilerService decompiler,
+    CancellationToken ct) =>
+{
+    var found = await repo.GetMemberForDecompileAsync(id, ct);
+    if (found is null) return Results.NotFound();
+
+    var localStorage = (LocalArtifactStorage)storage;
+    var path = localStorage.ResolveSafePath(found.Value.Artifact.StorageKey);
+    if (!File.Exists(path)) return Results.NotFound(new { error = "Artifact binary no longer available." });
+
+    var result = decompiler.DisassembleMethodIlByToken(
+        path,
+        found.Value.Member.Id,
+        found.Value.Type.FullName,
+        found.Value.Member.Name,
+        found.Value.Member.MetadataToken);
+
+    return Results.Ok(result);
+});
+
 // Dependencies & Findings
 v1.MapGet("/analysis-runs/{id:guid}/dependencies", async (Guid id, ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetDependencyGraphAsync(id, ct)));
@@ -254,16 +278,17 @@ v1.MapPost("/analysis-runs/{id:guid}/reports", async (
     var graph = await repo.GetDependencyGraphAsync(id, ct);
     var findings = await repo.GetFindingsAsync(id, null, ct);
 
-    var isHtml = string.Equals(req.Format, "html", StringComparison.OrdinalIgnoreCase);
-    var format = isHtml ? ReportFormat.Html : ReportFormat.Json;
-    var content = isHtml
-        ? generator.GenerateHtml(run, assemblies, graph, findings)
-        : generator.GenerateJson(run, assemblies, graph, findings);
+    var formatKey = (req.Format ?? "json").Trim().ToLowerInvariant();
+    var (format, content, ext) = formatKey switch
+    {
+        "html" => (ReportFormat.Html, generator.GenerateHtml(run, assemblies, graph, findings), "html"),
+        "sarif" => (ReportFormat.Sarif, generator.GenerateSarif(run, findings), "sarif.json"),
+        _ => (ReportFormat.Json, generator.GenerateJson(run, assemblies, graph, findings), "json")
+    };
 
     var bytes = Encoding.UTF8.GetBytes(content);
     var checksum = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     var reportId = Guid.NewGuid();
-    var ext = isHtml ? "html" : "json";
     var storageKey = $"reports/{reportId:N}.{ext}";
 
     await using (var ms = new MemoryStream(bytes))
@@ -295,8 +320,18 @@ v1.MapGet("/reports/{id:guid}/download", async (
     if (!await storage.ExistsAsync(report.StorageKey, ct)) return Results.NotFound();
 
     var stream = await storage.OpenReadAsync(report.StorageKey, ct);
-    var contentType = report.Format == ReportFormat.Html ? "text/html; charset=utf-8" : "application/json; charset=utf-8";
-    var ext = report.Format == ReportFormat.Html ? "html" : "json";
+    var contentType = report.Format switch
+    {
+        ReportFormat.Html => "text/html; charset=utf-8",
+        ReportFormat.Sarif => "application/sarif+json; charset=utf-8",
+        _ => "application/json; charset=utf-8"
+    };
+    var ext = report.Format switch
+    {
+        ReportFormat.Html => "html",
+        ReportFormat.Sarif => "sarif.json",
+        _ => "json"
+    };
     return Results.File(stream, contentType, $"codescope-report-{report.AnalysisRunId:N}.{ext}");
 });
 
