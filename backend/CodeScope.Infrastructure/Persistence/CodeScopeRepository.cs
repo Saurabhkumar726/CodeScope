@@ -281,6 +281,55 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
             .ToList();
     }
 
+    public async Task<SnapshotCompareDto?> CompareRunsAsync(Guid baseRunId, Guid targetRunId, CancellationToken ct = default)
+    {
+        var baseRun = await db.AnalysisRuns.AsNoTracking().Include(r => r.Artifact).FirstOrDefaultAsync(r => r.Id == baseRunId, ct);
+        var targetRun = await db.AnalysisRuns.AsNoTracking().Include(r => r.Artifact).FirstOrDefaultAsync(r => r.Id == targetRunId, ct);
+        if (baseRun is null || targetRun is null) return null;
+
+        var baseAssemblies = await db.Assemblies.AsNoTracking().Where(a => a.AnalysisRunId == baseRunId)
+            .Select(a => $"{a.Name} v{a.Version}").ToListAsync(ct);
+        var targetAssemblies = await db.Assemblies.AsNoTracking().Where(a => a.AnalysisRunId == targetRunId)
+            .Select(a => $"{a.Name} v{a.Version}").ToListAsync(ct);
+
+        var baseTypes = await db.Types.AsNoTracking().Where(t => t.Assembly!.AnalysisRunId == baseRunId)
+            .Select(t => t.FullName).ToListAsync(ct);
+        var targetTypes = await db.Types.AsNoTracking().Where(t => t.Assembly!.AnalysisRunId == targetRunId)
+            .Select(t => t.FullName).ToListAsync(ct);
+
+        var baseDeps = await db.Dependencies.AsNoTracking().Where(d => d.AnalysisRunId == baseRunId)
+            .Select(d => $"{d.SourceName} -> {d.TargetName} ({d.Kind})").ToListAsync(ct);
+        var targetDeps = await db.Dependencies.AsNoTracking().Where(d => d.AnalysisRunId == targetRunId)
+            .Select(d => $"{d.SourceName} -> {d.TargetName} ({d.Kind})").ToListAsync(ct);
+
+        var baseFindings = await db.Findings.AsNoTracking().Where(f => f.AnalysisRunId == baseRunId)
+            .Select(f => $"{f.RuleId}: {f.Title}").ToListAsync(ct);
+        var targetFindings = await db.Findings.AsNoTracking().Where(f => f.AnalysisRunId == targetRunId)
+            .Select(f => $"{f.RuleId}: {f.Title}").ToListAsync(ct);
+
+        var bAsm = baseAssemblies.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tAsm = targetAssemblies.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var bTyp = baseTypes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tTyp = targetTypes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var bDep = baseDeps.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tDep = targetDeps.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var bFnd = baseFindings.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tFnd = targetFindings.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return new SnapshotCompareDto(
+            baseRunId, baseRun.Artifact?.FileName ?? "base",
+            targetRunId, targetRun.Artifact?.FileName ?? "target",
+            tAsm.Except(bAsm, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            bAsm.Except(tAsm, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            tTyp.Except(bTyp, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            bTyp.Except(tTyp, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            tDep.Except(bDep, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            bDep.Except(tDep, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            tFnd.Except(bFnd, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            bFnd.Except(tFnd, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            "Static structural comparison only. Renamed symbols or changed runtime semantics may not be detected as equivalent.");
+    }
+
     public async Task<ReportDto> SaveReportAsync(Report report, CancellationToken ct = default)
     {
         db.Reports.Add(report);

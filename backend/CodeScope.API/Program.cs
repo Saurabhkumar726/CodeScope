@@ -162,6 +162,12 @@ v1.MapPost("/projects/{id:guid}/artifacts", async (
 v1.MapGet("/analysis-runs", async (Guid? projectId, ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetAnalysisRunsAsync(projectId, ct)));
 
+v1.MapGet("/analysis-runs/compare", async (Guid baseRunId, Guid targetRunId, ICodeScopeRepository repo, CancellationToken ct) =>
+{
+    var diff = await repo.CompareRunsAsync(baseRunId, targetRunId, ct);
+    return diff is null ? Results.NotFound(new { error = "One or both analysis runs were not found." }) : Results.Ok(diff);
+});
+
 v1.MapPost("/projects/{id:guid}/analysis-runs", async (
     Guid id,
     StartAnalysisRunRequest req,

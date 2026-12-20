@@ -6,7 +6,10 @@ namespace CodeScope.AnalysisEngine.Rules;
 public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
 {
     public string AnalyzerId => "codescope.rules.baseline";
-    public string Version => "1.0.0";
+    public string Version => "1.1.0";
+
+    private static readonly string[] SecretNameKeywords =
+        ["password", "secret", "apikey", "api_key", "accesstoken", "access_token", "privatekey", "clientsecret"];
 
     public Task<AnalyzerResult> AnalyzeAsync(AnalysisContext context, CancellationToken cancellationToken)
     {
@@ -51,6 +54,28 @@ public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
                         IsInferred = true
                     });
                 }
+
+                // Rule CS0005: Secret-bearing member name candidate (never logs raw secret values)
+                foreach (var member in type.Members.Where(m => m.Kind is "field" or "property"))
+                {
+                    var lower = member.Name.ToLowerInvariant();
+                    if (SecretNameKeywords.Any(k => lower.Contains(k, StringComparison.Ordinal)))
+                    {
+                        findings.Add(new Finding
+                        {
+                            AnalysisRunId = context.AnalysisRunId,
+                            RuleId = "CS0005",
+                            RuleVersion = Version,
+                            Title = $"Potential secret-bearing member: {type.Name}.{member.Name}",
+                            Severity = FindingSeverity.Medium,
+                            Confidence = FindingConfidence.Low,
+                            Location = member.SourceLocation ?? $"{type.FullName}.{member.Name}",
+                            Evidence = $"Member name '{member.Name}' matches credential keyword heuristic (value not inspected or logged).",
+                            Explanation = "Review whether sensitive values are sourced securely from environment/secret storage rather than embedded in code.",
+                            IsInferred = true
+                        });
+                    }
+                }
             }
         }
 
@@ -79,10 +104,36 @@ public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
             });
         }
 
+        // Rule CS0004: High fan-out dependency indicator
+        var fanOut = context.Dependencies
+            .Where(d => d.Kind is DependencyKind.AssemblyReference or DependencyKind.ProjectReference)
+            .GroupBy(d => d.SourceName, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in fanOut)
+        {
+            var distinctTargets = group.Select(g => g.TargetName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            if (distinctTargets >= 25)
+            {
+                findings.Add(new Finding
+                {
+                    AnalysisRunId = context.AnalysisRunId,
+                    RuleId = "CS0004",
+                    RuleVersion = Version,
+                    Title = $"High dependency fan-out: {group.Key} ({distinctTargets} references)",
+                    Severity = FindingSeverity.Low,
+                    Confidence = FindingConfidence.Medium,
+                    Location = group.Key,
+                    Evidence = $"Observed {distinctTargets} distinct direct assembly/project references (threshold: 25).",
+                    Explanation = "High fan-out can indicate tight coupling or broad orchestration responsibilities; review module boundaries during modernization.",
+                    IsInferred = true
+                });
+            }
+        }
+
         return Task.FromResult(new AnalyzerResult
         {
             Succeeded = true,
-            Summary = $"Evaluated baseline rules and produced {findings.Count} finding(s).",
+            Summary = $"Evaluated baseline rules v{Version} and produced {findings.Count} finding(s).",
             Findings = findings
         });
     }

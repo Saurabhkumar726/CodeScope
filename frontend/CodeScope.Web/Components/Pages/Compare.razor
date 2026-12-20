@@ -1,0 +1,122 @@
+@page "/app/compare"
+@layout AppLayout
+@inject CodeScopeApiClient Api
+
+<div class="page-header">
+    <div>
+        <h1>Compare Analysis Snapshots</h1>
+        <p>Align two completed analysis runs to inspect added or removed assemblies, types, dependencies, and findings.</p>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="notice">@error</div>
+}
+
+<div class="card" style="margin-bottom:1.25rem;">
+    <div style="display:grid; grid-template-columns: 1fr 1fr auto; gap:0.75rem; align-items:end;">
+        <div>
+            <label style="display:block; font-size:0.82rem; font-weight:600; margin-bottom:0.25rem;">Base Run (Before)</label>
+            <select class="input" style="width:100%;" @bind="baseRunId">
+                @foreach (var r in runs)
+                {
+                    <option value="@r.Id">@r.ArtifactFileName &mdash; @r.CreatedAt.ToLocalTime().ToString("g") (@r.State)</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label style="display:block; font-size:0.82rem; font-weight:600; margin-bottom:0.25rem;">Target Run (After)</label>
+            <select class="input" style="width:100%;" @bind="targetRunId">
+                @foreach (var r in runs)
+                {
+                    <option value="@r.Id">@r.ArtifactFileName &mdash; @r.CreatedAt.ToLocalTime().ToString("g") (@r.State)</option>
+                }
+            </select>
+        </div>
+        <button class="btn btn-primary" @onclick="CompareAsync" disabled="@(runs.Count < 2)">Compare</button>
+    </div>
+</div>
+
+@if (diff is not null)
+{
+    <div class="notice notice-warn">@diff.Disclaimer</div>
+
+    <div class="grid-3" style="margin-bottom:1rem;">
+        <div class="card">
+            <div class="eyebrow">Types</div>
+            <div class="mono">+@diff.AddedTypes.Count added / -@diff.RemovedTypes.Count removed</div>
+        </div>
+        <div class="card">
+            <div class="eyebrow">Dependencies</div>
+            <div class="mono">+@diff.AddedDependencies.Count added / -@diff.RemovedDependencies.Count removed</div>
+        </div>
+        <div class="card">
+            <div class="eyebrow">Findings</div>
+            <div class="mono">+@diff.NewFindings.Count new / -@diff.ResolvedFindings.Count resolved</div>
+        </div>
+    </div>
+
+    <div class="grid-3">
+        <div class="card">
+            <h3>Type Changes</h3>
+            @foreach (var t in diff.AddedTypes.Take(30)) { <div class="mono" style="color:var(--cs-lichen);">+ @t</div> }
+            @foreach (var t in diff.RemovedTypes.Take(30)) { <div class="mono" style="color:var(--cs-oxide);">- @t</div> }
+            @if (diff.AddedTypes.Count == 0 && diff.RemovedTypes.Count == 0) { <p>No type changes detected.</p> }
+        </div>
+        <div class="card">
+            <h3>Dependency Changes</h3>
+            @foreach (var d in diff.AddedDependencies.Take(30)) { <div class="mono" style="color:var(--cs-lichen);">+ @d</div> }
+            @foreach (var d in diff.RemovedDependencies.Take(30)) { <div class="mono" style="color:var(--cs-oxide);">- @d</div> }
+            @if (diff.AddedDependencies.Count == 0 && diff.RemovedDependencies.Count == 0) { <p>No dependency changes detected.</p> }
+        </div>
+        <div class="card">
+            <h3>Finding Changes</h3>
+            @foreach (var f in diff.NewFindings.Take(30)) { <div class="mono" style="color:var(--cs-oxide);">+ @f</div> }
+            @foreach (var f in diff.ResolvedFindings.Take(30)) { <div class="mono" style="color:var(--cs-lichen);">- @f</div> }
+            @if (diff.NewFindings.Count == 0 && diff.ResolvedFindings.Count == 0) { <p>No finding changes detected.</p> }
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<AnalysisRunDto> runs = [];
+    private Guid baseRunId;
+    private Guid targetRunId;
+    private SnapshotCompareDto? diff;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            runs = await Api.GetRunsAsync();
+            if (runs.Count >= 2)
+            {
+                targetRunId = runs[0].Id;
+                baseRunId = runs[1].Id;
+            }
+            else if (runs.Count == 1)
+            {
+                baseRunId = targetRunId = runs[0].Id;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task CompareAsync()
+    {
+        try
+        {
+            error = null;
+            diff = await Api.CompareRunsAsync(baseRunId, targetRunId);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

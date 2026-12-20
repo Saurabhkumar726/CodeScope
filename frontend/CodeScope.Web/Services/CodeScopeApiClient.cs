@@ -122,4 +122,7 @@ public sealed class CodeScopeApiClient(HttpClient http)
         var url = runId.HasValue ? $"/api/v1/reports?runId={runId}" : "/api/v1/reports";
         return await http.GetFromJsonAsync<List<ReportDto>>(url) ?? [];
     }
+
+    public async Task<SnapshotCompareDto?> CompareRunsAsync(Guid baseRunId, Guid targetRunId) =>
+        await http.GetFromJsonAsync<SnapshotCompareDto>($"/api/v1/analysis-runs/compare?baseRunId={baseRunId}&targetRunId={targetRunId}");
 }
