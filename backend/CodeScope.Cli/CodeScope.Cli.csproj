@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>CodeScope.Cli</RootNamespace>
+    <AssemblyName>codescope-inspect</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CodeScope.AnalysisEngine\CodeScope.AnalysisEngine.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine.Metadata\CodeScope.AnalysisEngine.Metadata.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine.Source\CodeScope.AnalysisEngine.Source.csproj" />
+    <ProjectReference Include="..\CodeScope.AnalysisEngine.Rules\CodeScope.AnalysisEngine.Rules.csproj" />
+    <ProjectReference Include="..\CodeScope.Contracts\CodeScope.Contracts.csproj" />
+    <ProjectReference Include="..\CodeScope.Domain\CodeScope.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -19,6 +19,19 @@
   --cs-font-mono: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace;
 }
 
+/* Blueprint Dark Theme Tokens */
+[data-theme="dark"] {
+  --cs-porcelain: #171D1B;
+  --cs-surface: #222B27;
+  --cs-surface-alt: #1C2421;
+  --cs-oxide: #D17A57;
+  --cs-oxide-dark: #E08E6C;
+  --cs-lichen: #9BAA8B;
+  --cs-border: #33403A;
+  --cs-text: #E9E5DA;
+  --cs-text-muted: #A7B0A7;
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body {
