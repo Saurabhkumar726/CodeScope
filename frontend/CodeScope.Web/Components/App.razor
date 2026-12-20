@@ -5,8 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <title>CodeScope — Understand the structure behind the software</title>
-    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="/app.css" />
     <HeadOutlet />
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('codescope-theme');
+                if (saved === 'dark' || saved === 'light') {
+                    document.documentElement.setAttribute('data-theme', saved);
+                }
+            } catch (e) { }
+            window.codescopeToggleTheme = function () {
+                var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', cur);
+                try { localStorage.setItem('codescope-theme', cur); } catch (e) { }
+                return cur;
+            };
+        })();
+    </script>
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" />

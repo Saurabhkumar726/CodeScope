@@ -15,6 +15,7 @@
             <span class="badge @(health?.Status == "Healthy" ? "badge-healthy" : "badge-failed")">
                 @(health?.Status ?? "Connecting")
             </span>
+            <button type="button" class="btn btn-sm" onclick="window.codescopeToggleTheme()" style="background:#2c3532; border-color:#44504c; color:#F4F1E8;">Theme</button>
             <a href="/" class="btn btn-sm" style="background:#2c3532; border-color:#44504c; color:#F4F1E8;">Home</a>
         </div>
     </header>

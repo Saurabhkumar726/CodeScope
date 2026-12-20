@@ -90,12 +90,15 @@
     {
         <div class="split-explorer">
             <div class="card" style="padding:0.75rem; overflow-y:auto; max-height:600px;">
-                <input class="input" style="width:100%; margin-bottom:0.65rem;" placeholder="Filter types..." @bind="typeSearch" @bind:event="oninput" @bind:after="LoadTypesAsync" />
+                <input class="input" style="width:100%; margin-bottom:0.45rem;" placeholder="Filter types..." @bind="typeSearch" @bind:event="oninput" @bind:after="LoadTypesAsync" />
+                <label style="display:flex; align-items:center; gap:0.4rem; font-size:0.8rem; color:var(--cs-slate); margin-bottom:0.55rem; cursor:pointer;">
+                    <input type="checkbox" @bind="publicOnly" /> Public API surface only
+                </label>
                 @foreach (var asm in assemblies)
                 {
                     <div style="font-weight:600; font-size:0.86rem; margin:0.35rem 0;">@asm.Name <span class="mono" style="color:var(--cs-slate);">v@asm.Version</span></div>
                 }
-                @foreach (var t in types)
+                @foreach (var t in VisibleTypes)
                 {
                     <div @onclick="() => SelectTypeAsync(t)"
                          style="padding:0.35rem 0.5rem; font-size:0.84rem; cursor:pointer; border-radius:2px; background:@(selectedType?.Id == t.Id ? "#EBE6DA" : "transparent"); border-left:2px solid @(selectedType?.Id == t.Id ? "var(--cs-oxide)" : "transparent");">
@@ -354,6 +357,8 @@
     private IReadOnlyList<FindingDto> findings = [];
     private string activeTab = "overview";
     private string typeSearch = string.Empty;
+    private bool publicOnly;
+    private IEnumerable<TypeDto> VisibleTypes => publicOnly ? types.Where(t => t.Visibility == "public") : types;
     private string? message;
     private string? error;
     private Timer? pollTimer;

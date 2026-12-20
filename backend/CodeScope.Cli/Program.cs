@@ -29,7 +29,7 @@ var header = new byte[8];
 string sha256;
 await using (var fs = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.Read))
 {
-    await fs.ReadAsync(header.AsMemory(0, 8));
+    await fs.ReadAtLeastAsync(header, 2, throwOnEndOfStream: false);
     sha256 = await ArtifactClassifier.ComputeSha256Async(fs);
 }
 
