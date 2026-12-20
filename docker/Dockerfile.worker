@@ -1,0 +1,14 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json Directory.Build.props Directory.Packages.props CodeScope.sln ./
+COPY backend/ ./backend/
+RUN dotnet restore backend/CodeScope.Worker/CodeScope.Worker.csproj
+RUN dotnet publish backend/CodeScope.Worker/CodeScope.Worker.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
+WORKDIR /app
+RUN addgroup --system codescope && adduser --system --ingroup codescope codescope \
+    && mkdir -p /data/artifacts && chown -R codescope:codescope /data
+USER codescope
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "CodeScope.Worker.dll"]

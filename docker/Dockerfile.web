@@ -1,0 +1,15 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json Directory.Build.props Directory.Packages.props CodeScope.sln ./
+COPY backend/CodeScope.Contracts/ ./backend/CodeScope.Contracts/
+COPY frontend/CodeScope.Web/ ./frontend/CodeScope.Web/
+RUN dotnet restore frontend/CodeScope.Web/CodeScope.Web.csproj
+RUN dotnet publish frontend/CodeScope.Web/CodeScope.Web.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+RUN addgroup --system codescope && adduser --system --ingroup codescope codescope
+USER codescope
+COPY --from=build /app/publish .
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "CodeScope.Web.dll"]

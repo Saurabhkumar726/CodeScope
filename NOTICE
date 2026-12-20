@@ -1,0 +1,11 @@
+CodeScope
+Copyright 2026 CodeScope Contributors
+
+This product includes software developed by third-party open-source projects:
+- .NET Runtime / ASP.NET Core / Blazor / Entity Framework Core (MIT License, Microsoft)
+- Microsoft.CodeAnalysis (Roslyn) (MIT License, Microsoft)
+- ICSharpCode.Decompiler / ILSpy (MIT License, icsharpcode)
+- Npgsql.EntityFrameworkCore.PostgreSQL (PostgreSQL License)
+- xUnit (Apache-2.0 License)
+
+Review full transitive dependency licenses and notices prior to any public release.

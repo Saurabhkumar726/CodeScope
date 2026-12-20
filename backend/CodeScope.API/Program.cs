@@ -133,6 +133,11 @@ v1.MapPost("/projects/{id:guid}/artifacts", async (
     if (!validation.IsValid)
         return Results.BadRequest(new { error = validation.ErrorMessage });
 
+    // Phase 2: SHA-256 duplicate detection scoped to project
+    var existing = await repo.FindArtifactByHashAsync(id, validation.Sha256Hash, ct);
+    if (existing is not null)
+        return Results.Ok(existing);
+
     var artifactId = Guid.NewGuid();
     var storageKey = $"{id:N}/{artifactId:N}_{validation.SafeFileName}";
     await storage.SaveAsync(storageKey, stream, ct);

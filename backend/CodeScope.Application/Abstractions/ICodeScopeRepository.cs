@@ -13,6 +13,7 @@ public interface ICodeScopeRepository
 
     Task<ArtifactDto> AddArtifactAsync(Artifact artifact, CancellationToken ct = default);
     Task<Artifact?> GetArtifactEntityAsync(Guid artifactId, CancellationToken ct = default);
+    Task<ArtifactDto?> FindArtifactByHashAsync(Guid projectId, string sha256Hash, CancellationToken ct = default);
     Task<IReadOnlyList<ArtifactDto>> GetProjectArtifactsAsync(Guid projectId, CancellationToken ct = default);
 
     Task<AnalysisRunDto> CreateAnalysisRunAsync(Guid projectId, Guid artifactId, string engineProfile, CancellationToken ct = default);

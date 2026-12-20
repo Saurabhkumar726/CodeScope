@@ -102,6 +102,13 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
     public Task<Artifact?> GetArtifactEntityAsync(Guid artifactId, CancellationToken ct = default) =>
         db.Artifacts.FirstOrDefaultAsync(a => a.Id == artifactId, ct);
 
+    public async Task<ArtifactDto?> FindArtifactByHashAsync(Guid projectId, string sha256Hash, CancellationToken ct = default)
+    {
+        var existing = await db.Artifacts.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.ProjectId == projectId && a.Sha256Hash == sha256Hash, ct);
+        return existing is null ? null : MapArtifact(existing);
+    }
+
     public async Task<IReadOnlyList<ArtifactDto>> GetProjectArtifactsAsync(Guid projectId, CancellationToken ct = default)
     {
         var items = await db.Artifacts.AsNoTracking()

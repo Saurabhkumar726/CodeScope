@@ -79,6 +79,12 @@ public sealed class CodeScopeApiClient(HttpClient http)
     public async Task<AnalysisRunDto?> GetRunAsync(Guid runId) =>
         await http.GetFromJsonAsync<AnalysisRunDto>($"/api/v1/analysis-runs/{runId}");
 
+    public async Task<bool> CancelRunAsync(Guid runId)
+    {
+        var resp = await http.PostAsync($"/api/v1/analysis-runs/{runId}/cancel", null);
+        return resp.IsSuccessStatusCode;
+    }
+
     public async Task<IReadOnlyList<AssemblyDto>> GetAssembliesAsync(Guid runId) =>
         await http.GetFromJsonAsync<List<AssemblyDto>>($"/api/v1/analysis-runs/{runId}/assemblies") ?? [];
 

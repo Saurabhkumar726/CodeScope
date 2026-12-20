@@ -18,6 +18,10 @@
     {
         <div style="display:flex; gap:0.5rem; align-items:center;">
             <span class="badge badge-@run.State.ToLowerInvariant()">@run.State</span>
+            @if (run.State is "Queued" or "Validating" or "Analyzing" or "Persisting")
+            {
+                <button class="btn btn-sm" @onclick="CancelRunAsync">Cancel</button>
+            }
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("json")'>Export JSON</button>
             <button class="btn btn-primary btn-sm" @onclick='() => ExportReportAsync("html")'>Export HTML</button>
         </div>
@@ -303,6 +307,20 @@
         catch (Exception ex)
         {
             error = $"Decompilation failed: {ex.Message}";
+        }
+    }
+
+    private async Task CancelRunAsync()
+    {
+        try
+        {
+            await Api.CancelRunAsync(RunId);
+            await LoadAllAsync();
+            message = "Cancellation requested.";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
         }
     }
 
