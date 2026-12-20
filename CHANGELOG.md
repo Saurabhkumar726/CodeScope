@@ -13,3 +13,10 @@ All notable changes to CodeScope will be documented in this file.
 - `CodeScope.Web` Blazor Interactive Server UI with **Workshop / Field Notes** design system.
 - Docker Compose stack, non-root Dockerfiles (`api`, `worker`, `web`), GitHub Actions CI workflow, and community files (`LICENSE`, `NOTICE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`).
 - Pre-push backup script (`scripts/backup-before-push.ps1`).
+- IL disassembler (`GET /api/v1/members/{id}/il`) and side-by-side C#/IL view with Copy action.
+- Interactive SVG dependency map with cycle highlighting.
+- Analysis snapshot comparison (`GET /api/v1/analysis-runs/compare` and `/app/compare`).
+- Expanded static rules (`CS0004` high fan-out, `CS0005` secret-bearing member name heuristic).
+- Standalone CLI (`codescope-inspect --format json|text`).
+- Security response headers, project deletion, audit/operator view (`/app/audit`), GitHub templates, dark/light theme toggle, Public API surface filter, and manifest resource count metric.
+- SARIF 2.1.0 and CycloneDX 1.5 SBOM report exports.

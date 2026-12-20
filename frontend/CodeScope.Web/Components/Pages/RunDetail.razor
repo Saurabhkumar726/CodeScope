@@ -25,6 +25,7 @@
             }
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("json")'>Export JSON</button>
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("sarif")'>Export SARIF</button>
+            <button class="btn btn-sm" @onclick='() => ExportReportAsync("sbom")'>Export SBOM</button>
             <button class="btn btn-primary btn-sm" @onclick='() => ExportReportAsync("html")'>Export HTML</button>
         </div>
     }

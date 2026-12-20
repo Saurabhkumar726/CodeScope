@@ -161,4 +161,55 @@ public sealed class ReportGenerator : IReportGenerator
         "medium" => "warning",
         _ => "note"
     };
+
+    public string GenerateCycloneDxSbom(
+        AnalysisRunDto run,
+        IReadOnlyList<AssemblyDto> assemblies,
+        DependencyGraphDto graph)
+    {
+        var components = graph.Edges
+            .Where(e => e.Kind is "AssemblyReference" or "PackageReference" or "ProjectReference")
+            .GroupBy(e => e.Target, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                var first = g.First();
+                return new
+                {
+                    type = "library",
+                    name = first.Target,
+                    version = string.IsNullOrWhiteSpace(first.Version) ? "unknown" : first.Version,
+                    scope = "required",
+                    properties = new[]
+                    {
+                        new { name = "codescope:dependencyKind", value = first.Kind },
+                        new { name = "codescope:evidence", value = first.Evidence }
+                    }
+                };
+            })
+            .ToList();
+
+        var sbom = new
+        {
+            bomFormat = "CycloneDX",
+            specVersion = "1.5",
+            version = 1,
+            serialNumber = $"urn:uuid:{run.Id}",
+            metadata = new
+            {
+                timestamp = DateTimeOffset.UtcNow,
+                tools = new[] { new { vendor = "CodeScope", name = "CodeScope", version = run.EngineVersion } },
+                component = new
+                {
+                    type = "application",
+                    name = assemblies.FirstOrDefault()?.Name ?? run.ArtifactFileName,
+                    version = assemblies.FirstOrDefault()?.Version ?? "0.0.0",
+                    hashes = new[] { new { alg = "SHA-256", content = run.ArtifactHash } }
+                }
+            },
+            components
+        };
+
+        return JsonSerializer.Serialize(sbom, JsonOptions);
+    }
 }

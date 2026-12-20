@@ -41,4 +41,7 @@ public interface IReportGenerator
         DependencyGraphDto graph, IReadOnlyList<FindingDto> findings);
 
     string GenerateSarif(AnalysisRunDto run, IReadOnlyList<FindingDto> findings);
+
+    string GenerateCycloneDxSbom(AnalysisRunDto run, IReadOnlyList<AssemblyDto> assemblies,
+        DependencyGraphDto graph);
 }

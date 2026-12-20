@@ -309,6 +309,7 @@ v1.MapPost("/analysis-runs/{id:guid}/reports", async (
     {
         "html" => (ReportFormat.Html, generator.GenerateHtml(run, assemblies, graph, findings), "html"),
         "sarif" => (ReportFormat.Sarif, generator.GenerateSarif(run, findings), "sarif.json"),
+        "sbom" or "cyclonedx" => (ReportFormat.CycloneDx, generator.GenerateCycloneDxSbom(run, assemblies, graph), "cdx.json"),
         _ => (ReportFormat.Json, generator.GenerateJson(run, assemblies, graph, findings), "json")
     };
 
@@ -350,12 +351,14 @@ v1.MapGet("/reports/{id:guid}/download", async (
     {
         ReportFormat.Html => "text/html; charset=utf-8",
         ReportFormat.Sarif => "application/sarif+json; charset=utf-8",
+        ReportFormat.CycloneDx => "application/vnd.cyclonedx+json; charset=utf-8",
         _ => "application/json; charset=utf-8"
     };
     var ext = report.Format switch
     {
         ReportFormat.Html => "html",
         ReportFormat.Sarif => "sarif.json",
+        ReportFormat.CycloneDx => "cdx.json",
         _ => "json"
     };
     return Results.File(stream, contentType, $"codescope-report-{report.AnalysisRunId:N}.{ext}");
