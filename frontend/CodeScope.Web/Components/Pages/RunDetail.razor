@@ -47,6 +47,7 @@
         <button class="tab-btn @(activeTab == "explorer" ? "active" : "")" @onclick='() => activeTab = "explorer"'>Assembly Explorer (@assemblies.Sum(a => a.TypeCount) types)</button>
         <button class="tab-btn @(activeTab == "deps" ? "active" : "")" @onclick='() => activeTab = "deps"'>Dependencies (@(graph?.Edges.Count ?? 0))</button>
         <button class="tab-btn @(activeTab == "findings" ? "active" : "")" @onclick='() => activeTab = "findings"'>Findings (@findings.Count)</button>
+        <button class="tab-btn @(activeTab == "search" ? "active" : "")" @onclick='() => activeTab = "search"'>Search</button>
     </div>
 
     @if (activeTab == "overview")
@@ -317,6 +318,41 @@
             </table>
         </div>
     }
+    else if (activeTab == "search")
+    {
+        <div class="card" style="margin-bottom:1rem;">
+            <div style="display:flex; gap:0.5rem;">
+                <input class="input" style="flex:1;" placeholder="Search types and members across this analysis run..." @bind="symbolQuery" />
+                <button class="btn btn-primary" @onclick="RunSymbolSearchAsync">Search</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="cs-table">
+                <thead>
+                    <tr><th>Kind</th><th>Name</th><th>Full Name</th><th>Visibility</th><th>Token</th></tr>
+                </thead>
+                <tbody>
+                    @if (searchHits.Count == 0)
+                    {
+                        <tr><td colspan="5" style="text-align:center; padding:1.25rem; color:var(--cs-text-muted);">Enter a query and click Search to locate types and members.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var hit in searchHits)
+                        {
+                            <tr class="clickable" @onclick="() => JumpToHitAsync(hit)">
+                                <td><span class="badge">@hit.Kind</span></td>
+                                <td class="mono"><strong>@hit.Name</strong></td>
+                                <td class="mono">@hit.FullName</td>
+                                <td>@hit.Visibility</td>
+                                <td class="mono" style="color:var(--cs-slate);">@hit.Token</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 }
 
 @code {
@@ -330,6 +366,8 @@
     private DecompileResultDto? decompileResult;
     private DependencyGraphDto? graph;
     private IReadOnlyList<FindingDto> findings = [];
+    private IReadOnlyList<SymbolSearchHitDto> searchHits = [];
+    private string symbolQuery = string.Empty;
     private string findingSeverityFilter = string.Empty;
     private IEnumerable<FindingDto> FilteredFindings => string.IsNullOrWhiteSpace(findingSeverityFilter)
         ? findings
@@ -424,6 +462,38 @@
         if (decompileResult is null) return;
         await JS.InvokeVoidAsync("codescopeCopyText", decompileResult.Code);
         copied = true;
+    }
+
+    private async Task RunSymbolSearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(symbolQuery))
+        {
+            searchHits = [];
+            return;
+        }
+        try
+        {
+            searchHits = await Api.SearchSymbolsAsync(RunId, symbolQuery);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task JumpToHitAsync(SymbolSearchHitDto hit)
+    {
+        var match = types.FirstOrDefault(t => t.Id == hit.TypeId);
+        if (match is null && assemblies.Count > 0)
+        {
+            var res = await Api.GetTypesAsync(assemblies[0].Id, hit.Name, 1, 50);
+            match = res.Items.FirstOrDefault(t => t.Id == hit.TypeId);
+        }
+        if (match is not null)
+        {
+            await SelectTypeAsync(match);
+            activeTab = "explorer";
+        }
     }
 
     private async Task UpdateReviewAsync(Guid findingId, string? status)

@@ -20,3 +20,6 @@ All notable changes to CodeScope will be documented in this file.
 - Standalone CLI (`codescope-inspect --format json|text`).
 - Security response headers, project deletion, audit/operator view (`/app/audit`), GitHub templates, dark/light theme toggle, Public API surface filter, and manifest resource count metric.
 - SARIF 2.1.0 and CycloneDX 1.5 SBOM report exports.
+- Engine analysis profiles (`full`, `quick`, `metadata`, `source`, `security`) and workspace creation UI.
+- Finding review & triage workflow (`PATCH /api/v1/findings/{id}/review`), severity filter, and `finding.reviewed` audit logging.
+- Run-scoped symbol search (`GET /api/v1/analysis-runs/{id}/search` and Search tab in `RunDetail.razor`) and Project Artifacts re-run table.

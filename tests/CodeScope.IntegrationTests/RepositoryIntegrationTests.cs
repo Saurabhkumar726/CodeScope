@@ -58,6 +58,18 @@ public class RepositoryIntegrationTests
 
             var audits = await repo.GetAuditEventsAsync();
             Assert.Contains(audits, a => a.Action == "finding.reviewed");
+
+            var asm = new CodeScope.Domain.Entities.AnalyzedAssembly { AnalysisRunId = run.Id, Name = "Sample" };
+            var typ = new CodeScope.Domain.Entities.AnalyzedType { AssemblyId = asm.Id, Namespace = "Demo", Name = "Widget", FullName = "Demo.Widget" };
+            typ.Members.Add(new CodeScope.Domain.Entities.AnalyzedMember { TypeId = typ.Id, Name = "Render", Kind = "method" });
+            asm.Types.Add(typ);
+            db.Assemblies.Add(asm);
+            await db.SaveChangesAsync();
+
+            var typeHits = await repo.SearchSymbolsAsync(run.Id, "Widget");
+            Assert.Contains(typeHits, h => h.Name == "Widget");
+            var memberHits = await repo.SearchSymbolsAsync(run.Id, "Render");
+            Assert.Contains(memberHits, h => h.Name == "Render" && h.Kind == "method");
         }
         finally
         {
