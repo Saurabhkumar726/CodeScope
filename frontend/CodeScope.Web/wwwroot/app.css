@@ -10,10 +10,16 @@
   --cs-brass: #C49A52;
   --cs-slate: #74818A;
   --cs-border: #D5CFC0;
+  --cs-border-subtle: #E4DFD3;
+  --cs-hover: #F1EDE2;
+  --cs-selected: #EBE6DA;
+  --cs-input-bg: #FFFFFF;
+  --cs-notice-bg: #ECE7D9;
   --cs-text: #202725;
   --cs-text-muted: #5C6561;
   --cs-code-bg: #171D1B;
   --cs-code-text: #E9E5DA;
+  --cs-svg-bg: #FAF8F3;
   --cs-font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --cs-font-serif: Georgia, "Times New Roman", serif;
   --cs-font-mono: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace;
@@ -27,9 +33,18 @@
   --cs-oxide: #D17A57;
   --cs-oxide-dark: #E08E6C;
   --cs-lichen: #9BAA8B;
+  --cs-slate: #9AA6AD;
   --cs-border: #33403A;
+  --cs-border-subtle: #2C3732;
+  --cs-hover: #2A3530;
+  --cs-selected: #313E38;
+  --cs-input-bg: #1B2320;
+  --cs-notice-bg: #26312C;
   --cs-text: #E9E5DA;
   --cs-text-muted: #A7B0A7;
+  --cs-code-bg: #111614;
+  --cs-code-text: #E9E5DA;
+  --cs-svg-bg: #1B2320;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -59,7 +74,7 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--cs-border);
   border-radius: 3px;
   background: var(--cs-surface);
-  color: var(--cs-carbon);
+  color: var(--cs-text);
   font-size: 0.9rem;
   font-weight: 500;
   cursor: pointer;
@@ -101,7 +116,7 @@ a:hover { text-decoration: underline; }
   font-family: var(--cs-font-serif);
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--cs-carbon);
+  color: var(--cs-text);
   text-decoration: none;
 }
 .brand-mark {
@@ -120,7 +135,7 @@ a:hover { text-decoration: underline; }
 }
 .pub-nav { display: flex; gap: 1.5rem; font-size: 0.92rem; }
 .pub-nav a { color: var(--cs-text-muted); font-weight: 500; }
-.pub-nav a:hover { color: var(--cs-carbon); }
+.pub-nav a:hover { color: var(--cs-text); }
 
 /* Hero */
 .hero {
@@ -141,7 +156,7 @@ a:hover { text-decoration: underline; }
   font-size: 2.9rem;
   line-height: 1.12;
   margin: 0 0 1rem;
-  color: var(--cs-carbon);
+  color: var(--cs-text);
   max-width: 780px;
 }
 .hero p.lead {
@@ -181,7 +196,7 @@ a:hover { text-decoration: underline; }
   border-radius: 3px;
   padding: 1.15rem 1.25rem;
 }
-.card h3 { margin: 0 0 0.45rem; font-size: 1.02rem; color: var(--cs-carbon); }
+.card h3 { margin: 0 0 0.45rem; font-size: 1.02rem; color: var(--cs-text); }
 .card p { margin: 0; color: var(--cs-text-muted); font-size: 0.92rem; }
 
 .section {
@@ -193,7 +208,7 @@ a:hover { text-decoration: underline; }
 .section h2 {
   font-family: var(--cs-font-serif);
   font-size: 1.65rem;
-  color: var(--cs-carbon);
+  color: var(--cs-text);
   margin: 0 0 1rem;
 }
 
@@ -268,7 +283,7 @@ a:hover { text-decoration: underline; }
 .nav-link-item {
   display: block;
   padding: 0.48rem 1rem;
-  color: var(--cs-carbon);
+  color: var(--cs-text);
   font-size: 0.9rem;
   border-left: 3px solid transparent;
   text-decoration: none;
@@ -313,7 +328,7 @@ table.cs-table {
 table.cs-table th {
   text-align: left;
   background: var(--cs-surface-alt);
-  color: var(--cs-carbon);
+  color: var(--cs-text);
   font-weight: 600;
   padding: 0.55rem 0.75rem;
   border-bottom: 1px solid var(--cs-border);
@@ -321,11 +336,11 @@ table.cs-table th {
 }
 table.cs-table td {
   padding: 0.55rem 0.75rem;
-  border-bottom: 1px solid #E4DFD3;
+  border-bottom: 1px solid var(--cs-border-subtle);
   vertical-align: top;
 }
 table.cs-table tr:last-child td { border-bottom: none; }
-table.cs-table tr.clickable:hover { background: #F1EDE2; cursor: pointer; }
+table.cs-table tr.clickable:hover { background: var(--cs-hover); cursor: pointer; }
 
 .badge {
   display: inline-block;
@@ -358,12 +373,12 @@ table.cs-table tr.clickable:hover { background: #F1EDE2; cursor: pointer; }
 }
 
 .notice {
-  background: #ECE7D9;
+  background: var(--cs-notice-bg);
   border-left: 4px solid var(--cs-oxide);
   padding: 0.75rem 1rem;
   font-size: 0.88rem;
   margin-bottom: 1rem;
-  color: var(--cs-carbon);
+  color: var(--cs-text);
 }
 .notice-ok { border-left-color: var(--cs-lichen); }
 .notice-warn { border-left-color: var(--cs-brass); }
@@ -378,7 +393,7 @@ table.cs-table tr.clickable:hover { background: #F1EDE2; cursor: pointer; }
 .page-header h1 {
   font-size: 1.55rem;
   margin: 0;
-  color: var(--cs-carbon);
+  color: var(--cs-text);
   font-weight: 600;
 }
 .page-header p { margin: 0.2rem 0 0; color: var(--cs-text-muted); font-size: 0.9rem; }
@@ -387,8 +402,8 @@ table.cs-table tr.clickable:hover { background: #F1EDE2; cursor: pointer; }
   padding: 0.45rem 0.65rem;
   border: 1px solid var(--cs-border);
   border-radius: 3px;
-  background: #fff;
-  color: var(--cs-carbon);
+  background: var(--cs-input-bg);
+  color: var(--cs-text);
   font-size: 0.9rem;
 }
 .tabs {

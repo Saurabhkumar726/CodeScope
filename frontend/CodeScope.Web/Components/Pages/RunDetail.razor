@@ -104,7 +104,7 @@
                 @foreach (var t in VisibleTypes)
                 {
                     <div @onclick="() => SelectTypeAsync(t)"
-                         style="padding:0.35rem 0.5rem; font-size:0.84rem; cursor:pointer; border-radius:2px; background:@(selectedType?.Id == t.Id ? "#EBE6DA" : "transparent"); border-left:2px solid @(selectedType?.Id == t.Id ? "var(--cs-oxide)" : "transparent");">
+                         style="padding:0.35rem 0.5rem; font-size:0.84rem; cursor:pointer; border-radius:2px; background:@(selectedType?.Id == t.Id ? "var(--cs-selected)" : "transparent"); border-left:2px solid @(selectedType?.Id == t.Id ? "var(--cs-oxide)" : "transparent");">
                         <div class="mono" style="font-weight:600;">@t.Name</div>
                         <div style="font-size:0.74rem; color:var(--cs-slate);">@t.Namespace &middot; @t.Kind &middot; @t.MemberCount members</div>
                     </div>
@@ -213,7 +213,7 @@
                         positions[displayNodes[i].Id] = (cx + rx * Math.Cos(angle), cy + ry * Math.Sin(angle));
                     }
                 }
-                <svg viewBox="0 0 @svgW @svgH" style="width:100%; max-height:360px; background:#FAF8F3; border:1px solid #E4DFD3; border-radius:3px;">
+                <svg viewBox="0 0 @svgW @svgH" style="width:100%; max-height:360px; background:var(--cs-svg-bg); border:1px solid var(--cs-border); border-radius:3px;">
                     @foreach (var edge in graph.Edges.Take(60))
                     {
                         if (positions.TryGetValue(edge.Source, out var p1) && positions.TryGetValue(edge.Target, out var p2))
@@ -238,7 +238,7 @@
                                     stroke="#FAF8F3" stroke-width="2" />
                             <text x="@pos.X.ToString("F1")" y="@((pos.Y + 22).ToString("F1"))"
                                   text-anchor="middle" font-size="10" font-family="ui-monospace,Consolas,monospace"
-                                  fill="#202725">@shortLabel</text>
+                                  fill="var(--cs-text)">@shortLabel</text>
                         </g>
                     }
                 </svg>
