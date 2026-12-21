@@ -20,6 +20,25 @@
     <div class="notice notice-ok">@successMessage</div>
 }
 
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:0.75rem; margin-bottom:1.25rem;">
+    <div class="card">
+        <div class="eyebrow">Projects</div>
+        <div class="mono" style="font-size:1.35rem; font-weight:600;">@projects.Count</div>
+    </div>
+    <div class="card">
+        <div class="eyebrow">Artifacts</div>
+        <div class="mono" style="font-size:1.35rem; font-weight:600;">@artifacts.Count</div>
+    </div>
+    <div class="card">
+        <div class="eyebrow">Completed Runs</div>
+        <div class="mono" style="font-size:1.35rem; font-weight:600; color:var(--cs-lichen);">@runs.Count(r => r.State is "Completed" or "CompletedWithWarnings")</div>
+    </div>
+    <div class="card">
+        <div class="eyebrow">Failed / Cancelled</div>
+        <div class="mono" style="font-size:1.35rem; font-weight:600; color:var(--cs-oxide);">@runs.Count(r => r.State is "Failed" or "Cancelled")</div>
+    </div>
+</div>
+
 <div class="grid-3" style="margin-bottom:1.25rem;">
     <div class="card">
         <h3>1. Workspace &amp; Project</h3>

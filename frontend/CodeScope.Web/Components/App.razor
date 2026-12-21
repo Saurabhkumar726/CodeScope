@@ -41,6 +41,15 @@
                 a.click();
                 setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
             };
+            window.codescopeSubscribeRunSse = function (url, dotNetRef) {
+                if (typeof EventSource === 'undefined') return null;
+                var es = new EventSource(url);
+                es.onmessage = function (ev) {
+                    if (dotNetRef) dotNetRef.invokeMethodAsync('OnSseStateChanged', ev.data);
+                };
+                es.onerror = function () { es.close(); };
+                return { close: function () { es.close(); } };
+            };
         })();
     </script>
 </head>

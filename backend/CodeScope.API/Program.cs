@@ -195,6 +195,31 @@ v1.MapGet("/auth/me", async (HttpRequest req, CodeScopeDbContext db, SessionToke
     return user is null ? Results.Unauthorized() : Results.Ok(new AuthUserDto(user.Id, user.Username, user.DisplayName, user.Role.ToString()));
 });
 
+v1.MapGet("/auth/users", async (CodeScopeDbContext db, CancellationToken ct) =>
+{
+    var users = await db.Users.AsNoTracking()
+        .OrderBy(u => u.Username)
+        .Select(u => new AuthUserDto(u.Id, u.Username, u.DisplayName, u.Role.ToString()))
+        .ToListAsync(ct);
+    return Results.Ok(users);
+});
+
+v1.MapPatch("/auth/users/{id:guid}/role", async (Guid id, UpdateUserRoleRequest req, HttpContext http, CodeScopeDbContext db, CancellationToken ct) =>
+{
+    if (http.Items.TryGetValue("UserRole", out var callerRole) && callerRole is string r && r is not ("Owner" or "Admin"))
+        return Results.Forbid();
+
+    if (!Enum.TryParse<WorkspaceRole>(req.Role, true, out var newRole))
+        return Results.BadRequest(new { error = "Invalid role." });
+
+    var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
+    if (user is null) return Results.NotFound();
+    user.Role = newRole;
+    db.AuditEvents.Add(new AuditEvent { Actor = http.Items["Username"]?.ToString() ?? "system", Action = "user.role_updated", Target = user.Id.ToString(), Context = $"{user.Username} -> {newRole}" });
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new AuthUserDto(user.Id, user.Username, user.DisplayName, user.Role.ToString()));
+});
+
 // Workspaces
 v1.MapGet("/workspaces", async (ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetWorkspacesAsync(ct)));
@@ -390,6 +415,29 @@ v1.MapGet("/analysis-runs/{id:guid}/source-content", async (Guid id, string file
     return Results.Ok(new SourceFileContentDto(file, lang, text, truncated));
 });
 
+v1.MapGet("/analysis-runs/{id:guid}/config-inventory", async (Guid id, CodeScopeDbContext db, IArtifactStorage storage, CancellationToken ct) =>
+{
+    var run = await db.AnalysisRuns.AsNoTracking().Include(r => r.Artifact).FirstOrDefaultAsync(r => r.Id == id, ct);
+    if (run?.Artifact is null) return Results.NotFound();
+    var path = ((LocalArtifactStorage)storage).ResolveSafePath(run.Artifact.StorageKey);
+    if (!File.Exists(path)) return Results.NotFound();
+
+    var results = new List<ConfigKeyEntryDto>();
+    if (run.Artifact.Classification == ArtifactClassification.SourceArchive)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        foreach (var e in zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name) &&
+            e.Name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) &&
+            e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).Take(10))
+        {
+            using var sr = new StreamReader(e.Open());
+            var text = await sr.ReadToEndAsync(ct);
+            results.AddRange(ConfigInventoryExtractor.ExtractRedacted(e.FullName.Replace('\\', '/'), text));
+        }
+    }
+    return Results.Ok(results);
+});
+
 v1.MapPost("/projects/{id:guid}/analysis-runs", async (
     Guid id,
     StartAnalysisRunRequest req,
@@ -542,6 +590,12 @@ v1.MapPost("/analysis-runs/{id:guid}/reports", async (
             bytes = PdfReportGenerator.Generate(run, assemblies, graph, findings);
             ext = "pdf";
             break;
+        case "md":
+        case "markdown":
+            format = ReportFormat.Markdown;
+            bytes = Encoding.UTF8.GetBytes(generator.GenerateMarkdown(run, assemblies, graph, findings));
+            ext = "md";
+            break;
         default:
             format = ReportFormat.Json;
             bytes = Encoding.UTF8.GetBytes(generator.GenerateJson(run, assemblies, graph, findings));
@@ -588,6 +642,7 @@ v1.MapGet("/reports/{id:guid}/download", async (
         ReportFormat.Sarif => "application/sarif+json; charset=utf-8",
         ReportFormat.CycloneDx => "application/vnd.cyclonedx+json; charset=utf-8",
         ReportFormat.Pdf => "application/pdf",
+        ReportFormat.Markdown => "text/markdown; charset=utf-8",
         _ => "application/json; charset=utf-8"
     };
     var ext = report.Format switch
@@ -596,6 +651,7 @@ v1.MapGet("/reports/{id:guid}/download", async (
         ReportFormat.Sarif => "sarif.json",
         ReportFormat.CycloneDx => "cdx.json",
         ReportFormat.Pdf => "pdf",
+        ReportFormat.Markdown => "md",
         _ => "json"
     };
     return Results.File(stream, contentType, $"codescope-report-{report.AnalysisRunId:N}.{ext}");

@@ -55,9 +55,45 @@
     </div>
 </div>
 
+<h2 style="font-size:1.1rem; margin:1.25rem 0 0.6rem; color:var(--cs-text);">Registered Accounts &amp; Roles</h2>
+<div class="table-wrap">
+    <table class="cs-table">
+        <thead>
+            <tr><th>Username</th><th>Display Name</th><th>Role</th></tr>
+        </thead>
+        <tbody>
+            @if (users.Count == 0)
+            {
+                <tr><td colspan="3" style="text-align:center; color:var(--cs-text-muted); padding:1rem;">No accounts registered yet.</td></tr>
+            }
+            else
+            {
+                @foreach (var u in users)
+                {
+                    <tr>
+                        <td class="mono">@u.Username</td>
+                        <td>@u.DisplayName</td>
+                        <td>
+                            <select class="input" style="font-size:0.8rem; padding:0.2rem 0.4rem;"
+                                    value="@u.Role"
+                                    @onchange="e => ChangeRoleAsync(u.Id, e.Value?.ToString())">
+                                <option value="Owner">Owner</option>
+                                <option value="Admin">Admin</option>
+                                <option value="Analyst">Analyst</option>
+                                <option value="Viewer">Viewer</option>
+                            </select>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
 @code {
     private AuthStatusDto? status;
     private AuthUserDto? currentUser;
+    private IReadOnlyList<AuthUserDto> users = [];
     private string loginUser = string.Empty;
     private string loginPassword = string.Empty;
     private string regUser = string.Empty;
@@ -69,6 +105,22 @@
     protected override async Task OnInitializedAsync()
     {
         status = await Api.GetAuthStatusAsync();
+        users = await Api.GetUsersAsync();
+    }
+
+    private async Task ChangeRoleAsync(Guid userId, string? role)
+    {
+        if (string.IsNullOrWhiteSpace(role)) return;
+        try
+        {
+            if (await Api.UpdateUserRoleAsync(userId, role))
+            {
+                users = await Api.GetUsersAsync();
+                message = $"Updated user role to '{role}'.";
+            }
+            else { error = "Permission denied or invalid role."; }
+        }
+        catch (Exception ex) { error = ex.Message; }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

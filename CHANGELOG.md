@@ -23,3 +23,9 @@ All notable changes to CodeScope will be documented in this file.
 - Engine analysis profiles (`full`, `quick`, `metadata`, `source`, `security`) and workspace creation UI.
 - Finding review & triage workflow (`PATCH /api/v1/findings/{id}/review`), severity filter, and `finding.reviewed` audit logging.
 - Run-scoped symbol search (`GET /api/v1/analysis-runs/{id}/search` and Search tab in `RunDetail.razor`) and Project Artifacts re-run table.
+- Authentication & workspace roles (`UserAccount`, PBKDF2-SHA256, HMAC tokens, `/app/login`, role management UI, optional `Auth:Required` middleware, persistent browser sessions).
+- SignalR live progress hub (`/hubs/analysis`), Server-Sent Events stream (`/api/v1/analysis-runs/{id}/events-stream`), and `EventSource` client hook.
+- Public API surface breaking-change diff (`/api/v1/analysis-runs/api-diff`), Modernization Readiness (.NET 10 LTS), and exportable diff JSON.
+- Expanded static rules `CS0006`–`CS0010` (layer violations, minimal internal types, weak crypto, TLS bypass, risky execution/deserialization) and cyclomatic complexity estimate.
+- Syntax-highlighted C#/IL/source viewer with line numbers, Source Files browser tab, and redacted `appsettings*.json` configuration inventory.
+- PDF 1.4 and Markdown (with Mermaid diagram) report exports, CycloneDX 1.5 license inventory hints, artifact/run deletion, retention sweep, `OutOfProcessParserGuard`, dashboard KPI cards, and CLI `sarif` & `diff` modes.

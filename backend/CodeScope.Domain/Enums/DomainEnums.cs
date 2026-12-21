@@ -74,7 +74,8 @@ public enum ReportFormat
     Html = 1,
     Sarif = 2,
     CycloneDx = 3,
-    Pdf = 4
+    Pdf = 4,
+    Markdown = 5
 }
 
 public enum ReportStatus

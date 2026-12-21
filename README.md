@@ -13,9 +13,9 @@ An open-source, self-hosted .NET reverse engineering and code intelligence platf
 - **Static Rules & Triage**: Baseline rules `CS0001`–`CS0005`, severity filtering, review statuses (`Open`, `Confirmed`, `Dismissed`, `FalsePositive`), and audit logging.
 - **Search & Comparison**: Run-scoped symbol search (types and members) and analysis snapshot diff (`/app/compare`).
 - **Analysis Profiles**: `full`, `quick`, `metadata`, `source`, and `security` profiles.
-- **Exports**: JSON, standalone HTML, **SARIF 2.1.0**, and **CycloneDX 1.5 SBOM**.
-- **CLI**: Standalone `codescope-inspect` tool for local scripts and CI pipelines.
-- **UI**: Light and Dark **Workshop / Field Notes** themes, `/app/audit` operator view, and security response headers.
+- **Exports**: JSON, standalone HTML, **PDF 1.4**, **Markdown (Mermaid)**, **SARIF 2.1.0**, and **CycloneDX 1.5 SBOM** (with license inventory hints).
+- **CLI**: Standalone `codescope-inspect` tool (`--format json|text|sarif` and `diff <old.dll> <new.dll>`).
+- **Auth & Ops**: Optional enforced PBKDF2/HMAC auth with `Owner`/`Admin`/`Analyst`/`Viewer` role management (`/app/login`), SignalR + SSE live updates, artifact/run deletion, retention sweep (`/app/audit`), redacted config inventory, and `OutOfProcessParserGuard`.
 
 ## Security Model
 CodeScope is **static-analysis only**. Uploaded DLLs, EXEs, build scripts, and project targets are never executed.

@@ -44,4 +44,7 @@ public interface IReportGenerator
 
     string GenerateCycloneDxSbom(AnalysisRunDto run, IReadOnlyList<AssemblyDto> assemblies,
         DependencyGraphDto graph);
+
+    string GenerateMarkdown(AnalysisRunDto run, IReadOnlyList<AssemblyDto> assemblies,
+        DependencyGraphDto graph, IReadOnlyList<FindingDto> findings);
 }

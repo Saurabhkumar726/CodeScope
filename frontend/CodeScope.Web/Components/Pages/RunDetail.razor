@@ -27,6 +27,7 @@
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("sarif")'>Export SARIF</button>
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("sbom")'>Export SBOM</button>
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("pdf")'>Export PDF</button>
+            <button class="btn btn-sm" @onclick='() => ExportReportAsync("md")'>Export MD</button>
             <button class="btn btn-primary btn-sm" @onclick='() => ExportReportAsync("html")'>Export HTML</button>
         </div>
     }
@@ -411,6 +412,29 @@
                 }
             </div>
         </div>
+
+        @if (configInventory.Count > 0)
+        {
+            <div class="card" style="margin-top:1rem;">
+                <h3>Configuration Inventory (Redacted)</h3>
+                <div class="table-wrap">
+                    <table class="cs-table">
+                        <thead><tr><th>File</th><th>Key Path</th><th>Value Preview</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var cfg in configInventory)
+                            {
+                                <tr>
+                                    <td class="mono">@cfg.File</td>
+                                    <td class="mono">@cfg.KeyPath</td>
+                                    <td class="mono">@cfg.PreviewValue</td>
+                                    <td><span class="badge @(cfg.Redacted ? "badge-high" : "badge-info")">@(cfg.Redacted ? "Redacted" : "Plain")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
     }
 }
 
@@ -428,6 +452,7 @@
     private IReadOnlyList<FindingDto> findings = [];
     private IReadOnlyList<SymbolSearchHitDto> searchHits = [];
     private IReadOnlyList<SourceFileEntryDto> sourceFiles = [];
+    private IReadOnlyList<ConfigKeyEntryDto> configInventory = [];
     private SourceFileContentDto? selectedSource;
     private string symbolQuery = string.Empty;
     private string findingSeverityFilter = string.Empty;
@@ -533,6 +558,7 @@
         try
         {
             sourceFiles = await Api.GetSourceFilesAsync(RunId);
+            configInventory = await Api.GetConfigInventoryAsync(RunId);
         }
         catch (Exception ex) { error = ex.Message; }
     }
@@ -618,6 +644,13 @@
         {
             error = ex.Message;
         }
+    }
+
+    [JSInvokable]
+    public async Task OnSseStateChanged(string newState)
+    {
+        await LoadAllAsync();
+        StateHasChanged();
     }
 
     public void Dispose() => pollTimer?.Dispose();

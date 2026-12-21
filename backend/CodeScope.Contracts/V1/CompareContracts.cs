@@ -47,3 +47,7 @@ public sealed record ModernizationAssessmentDto(
     IReadOnlyList<string> Recommendations);
 
 public sealed record RetentionSweepResultDto(int PurgedRuns, DateTimeOffset ExecutedAt);
+
+public sealed record UpdateUserRoleRequest(string Role);
+
+public sealed record ConfigKeyEntryDto(string File, string KeyPath, string PreviewValue, bool Redacted);

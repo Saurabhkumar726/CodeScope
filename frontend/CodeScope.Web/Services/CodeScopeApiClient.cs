@@ -202,4 +202,19 @@ public sealed class CodeScopeApiClient(HttpClient http)
         try { return await http.GetFromJsonAsync<ModernizationAssessmentDto>($"/api/v1/analysis-runs/{runId}/modernization"); }
         catch { return null; }
     }
+
+    public async Task<IReadOnlyList<ConfigKeyEntryDto>> GetConfigInventoryAsync(Guid runId)
+    {
+        try { return await http.GetFromJsonAsync<List<ConfigKeyEntryDto>>($"/api/v1/analysis-runs/{runId}/config-inventory") ?? []; }
+        catch { return []; }
+    }
+
+    public async Task<IReadOnlyList<AuthUserDto>> GetUsersAsync()
+    {
+        try { return await http.GetFromJsonAsync<List<AuthUserDto>>("/api/v1/auth/users") ?? []; }
+        catch { return []; }
+    }
+
+    public async Task<bool> UpdateUserRoleAsync(Guid userId, string role) =>
+        (await http.PatchAsJsonAsync($"/api/v1/auth/users/{userId}/role", new UpdateUserRoleRequest(role))).IsSuccessStatusCode;
 }
