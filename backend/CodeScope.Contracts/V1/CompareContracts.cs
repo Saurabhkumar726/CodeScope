@@ -38,3 +38,12 @@ public sealed record AuthUserDto(Guid Id, string Username, string DisplayName, s
 public sealed record AuthResponseDto(string Token, AuthUserDto User);
 
 public sealed record AuthStatusDto(bool AuthRequired, int UserCount, bool HasAdmin);
+
+public sealed record ModernizationAssessmentDto(
+    Guid AnalysisRunId,
+    string TargetFramework,
+    string ReadinessLevel,
+    IReadOnlyList<string> LegacyIndicators,
+    IReadOnlyList<string> Recommendations);
+
+public sealed record RetentionSweepResultDto(int PurgedRuns, DateTimeOffset ExecutedAt);

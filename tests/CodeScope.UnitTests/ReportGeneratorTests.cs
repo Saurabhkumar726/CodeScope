@@ -41,5 +41,7 @@ public class ReportGeneratorTests
         Assert.Contains("\"bomFormat\": \"CycloneDX\"", sbom);
         Assert.Contains("\"specVersion\": \"1.5\"", sbom);
         Assert.Contains("\"System.Runtime\"", sbom);
+        Assert.Contains("\"licenses\"", sbom);
+        Assert.Contains("MIT", sbom);
     }
 }

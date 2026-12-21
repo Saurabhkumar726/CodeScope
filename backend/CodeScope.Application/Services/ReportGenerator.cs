@@ -180,10 +180,12 @@ public sealed class ReportGenerator : IReportGenerator
                     name = first.Target,
                     version = string.IsNullOrWhiteSpace(first.Version) ? "unknown" : first.Version,
                     scope = "required",
+                    licenses = GuessDeclaredLicense(first.Target),
                     properties = new[]
                     {
                         new { name = "codescope:dependencyKind", value = first.Kind },
-                        new { name = "codescope:evidence", value = first.Evidence }
+                        new { name = "codescope:evidence", value = first.Evidence },
+                        new { name = "codescope:licenseNote", value = "Inventory hint only; verify package license metadata before distribution (not legal advice)." }
                     }
                 };
             })
@@ -211,5 +213,16 @@ public sealed class ReportGenerator : IReportGenerator
         };
 
         return JsonSerializer.Serialize(sbom, JsonOptions);
+    }
+
+    private static object[] GuessDeclaredLicense(string packageName)
+    {
+        if (packageName.StartsWith("System.", StringComparison.OrdinalIgnoreCase) ||
+            packageName.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ||
+            packageName.StartsWith("ICSharpCode.", StringComparison.OrdinalIgnoreCase))
+        {
+            return [new { license = new { id = "MIT" } }];
+        }
+        return [new { license = new { name = "Unknown - review package metadata" } }];
     }
 }

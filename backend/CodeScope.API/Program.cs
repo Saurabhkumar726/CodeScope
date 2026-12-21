@@ -82,6 +82,43 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+// Optional enforced auth + role check middleware (Auth:Required=true in shared/prod deployments)
+app.Use(async (ctx, next) =>
+{
+    var config = ctx.RequestServices.GetRequiredService<IConfiguration>();
+    var tokens = ctx.RequestServices.GetRequiredService<SessionTokenService>();
+    var path = ctx.Request.Path.Value ?? string.Empty;
+
+    if (path.StartsWith("/api/v1/", StringComparison.OrdinalIgnoreCase) &&
+        !path.StartsWith("/api/v1/auth/", StringComparison.OrdinalIgnoreCase))
+    {
+        var authHeader = ctx.Request.Headers.Authorization.ToString();
+        var token = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? authHeader[7..].Trim() : authHeader;
+        var parsed = tokens.ValidateToken(token);
+
+        if (parsed is not null)
+        {
+            ctx.Items["UserRole"] = parsed.Value.Role;
+            ctx.Items["Username"] = parsed.Value.Username;
+        }
+        else if (config.GetValue("Auth:Required", false))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        if (ctx.Request.Method.Equals("DELETE", StringComparison.OrdinalIgnoreCase) &&
+            parsed is not null &&
+            parsed.Value.Role is not ("Owner" or "Admin"))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
+
+    await next();
+});
+
 app.MapOpenApi();
 app.MapHub<AnalysisHub>("/hubs/analysis");
 
@@ -245,6 +282,45 @@ v1.MapPost("/projects/{id:guid}/artifacts", async (
 // Analysis runs
 v1.MapGet("/analysis-runs", async (Guid? projectId, ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetAnalysisRunsAsync(projectId, ct)));
+
+v1.MapDelete("/analysis-runs/{id:guid}", async (Guid id, ICodeScopeRepository repo, CancellationToken ct) =>
+{
+    var ok = await repo.DeleteAnalysisRunAsync(id, ct);
+    return ok ? Results.NoContent() : Results.NotFound();
+});
+
+v1.MapDelete("/artifacts/{id:guid}", async (Guid id, ICodeScopeRepository repo, IArtifactStorage storage, CancellationToken ct) =>
+{
+    var storageKey = await repo.DeleteArtifactAsync(id, ct);
+    if (storageKey is null) return Results.NotFound();
+    await storage.DeleteAsync(storageKey, ct);
+    return Results.NoContent();
+});
+
+v1.MapPost("/ops/retention-sweep", async (ICodeScopeRepository repo, CancellationToken ct) =>
+    Results.Ok(await repo.RunRetentionSweepAsync(ct)));
+
+v1.MapGet("/analysis-runs/{id:guid}/modernization", async (Guid id, ICodeScopeRepository repo, CancellationToken ct) =>
+{
+    var assessment = await repo.GetModernizationAssessmentAsync(id, ct);
+    return assessment is null ? Results.NotFound() : Results.Ok(assessment);
+});
+
+v1.MapGet("/analysis-runs/{id:guid}/events-stream", async (Guid id, ICodeScopeRepository repo, HttpContext ctx, CancellationToken ct) =>
+{
+    ctx.Response.Headers.ContentType = "text/event-stream";
+    ctx.Response.Headers.CacheControl = "no-cache";
+    while (!ct.IsCancellationRequested)
+    {
+        var run = await repo.GetAnalysisRunAsync(id, ct);
+        if (run is null) break;
+        await ctx.Response.WriteAsync($"data: {run.State}\n\n", ct);
+        await ctx.Response.Body.FlushAsync(ct);
+        if (run.State is "Completed" or "CompletedWithWarnings" or "Failed" or "Cancelled")
+            break;
+        await Task.Delay(1000, ct);
+    }
+});
 
 v1.MapGet("/analysis-runs/compare", async (Guid baseRunId, Guid targetRunId, ICodeScopeRepository repo, CancellationToken ct) =>
 {

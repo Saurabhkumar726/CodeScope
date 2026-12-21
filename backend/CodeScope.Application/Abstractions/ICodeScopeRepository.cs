@@ -16,11 +16,15 @@ public interface ICodeScopeRepository
     Task<Artifact?> GetArtifactEntityAsync(Guid artifactId, CancellationToken ct = default);
     Task<ArtifactDto?> FindArtifactByHashAsync(Guid projectId, string sha256Hash, CancellationToken ct = default);
     Task<IReadOnlyList<ArtifactDto>> GetProjectArtifactsAsync(Guid projectId, CancellationToken ct = default);
+    Task<string?> DeleteArtifactAsync(Guid artifactId, CancellationToken ct = default);
 
     Task<AnalysisRunDto> CreateAnalysisRunAsync(Guid projectId, Guid artifactId, string engineProfile, CancellationToken ct = default);
     Task<AnalysisRunDto?> GetAnalysisRunAsync(Guid runId, CancellationToken ct = default);
     Task<IReadOnlyList<AnalysisRunDto>> GetAnalysisRunsAsync(Guid? projectId = null, CancellationToken ct = default);
     Task<bool> RequestCancelRunAsync(Guid runId, CancellationToken ct = default);
+    Task<bool> DeleteAnalysisRunAsync(Guid runId, CancellationToken ct = default);
+    Task<RetentionSweepResultDto> RunRetentionSweepAsync(CancellationToken ct = default);
+    Task<ModernizationAssessmentDto?> GetModernizationAssessmentAsync(Guid runId, CancellationToken ct = default);
 
     Task<IReadOnlyList<AssemblyDto>> GetAssembliesAsync(Guid runId, CancellationToken ct = default);
     Task<PagedResult<TypeDto>> GetTypesAsync(Guid assemblyId, string? search, int page, int pageSize, CancellationToken ct = default);

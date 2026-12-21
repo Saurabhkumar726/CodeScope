@@ -1,6 +1,7 @@
 @page "/app/login"
 @layout AppLayout
 @inject CodeScopeApiClient Api
+@inject IJSRuntime JS
 
 <div class="page-header">
     <div>
@@ -29,6 +30,7 @@
                 <span class="badge badge-completed">@currentUser.Role</span>
                 <strong style="margin-left:0.4rem;">@currentUser.DisplayName</strong>
                 <div class="mono" style="font-size:0.78rem; color:var(--cs-slate);">@@@currentUser.Username</div>
+                <button class="btn btn-sm" style="margin-top:0.5rem;" @onclick="LogoutAsync">Sign Out</button>
             </div>
         }
     </div>
@@ -69,6 +71,22 @@
         status = await Api.GetAuthStatusAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var token = await JS.InvokeAsync<string>("codescopeGetToken");
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                Api.SetBearerToken(token);
+                currentUser = await Api.GetCurrentUserAsync();
+                StateHasChanged();
+            }
+        }
+        catch { }
+    }
+
     private async Task LoginAsync()
     {
         try
@@ -76,6 +94,11 @@
             error = null;
             var res = await Api.LoginAsync(loginUser, loginPassword);
             currentUser = res?.User;
+            if (res is not null)
+            {
+                Api.SetBearerToken(res.Token);
+                await JS.InvokeVoidAsync("codescopeSetToken", res.Token);
+            }
             message = $"Signed in as {currentUser?.DisplayName} ({currentUser?.Role}).";
             loginPassword = string.Empty;
         }
@@ -89,10 +112,23 @@
             error = null;
             var res = await Api.RegisterAsync(regUser, regPassword, regDisplay);
             currentUser = res?.User;
+            if (res is not null)
+            {
+                Api.SetBearerToken(res.Token);
+                await JS.InvokeVoidAsync("codescopeSetToken", res.Token);
+            }
             status = await Api.GetAuthStatusAsync();
             message = $"Created account '{currentUser?.Username}' with role {currentUser?.Role}.";
             regPassword = string.Empty;
         }
         catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task LogoutAsync()
+    {
+        Api.SetBearerToken(null);
+        await JS.InvokeVoidAsync("codescopeSetToken", "");
+        currentUser = null;
+        message = "Signed out.";
     }
 }

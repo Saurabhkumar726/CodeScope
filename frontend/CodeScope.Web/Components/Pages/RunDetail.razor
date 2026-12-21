@@ -78,6 +78,26 @@
             </table>
         </div>
 
+        @if (modernization is not null)
+        {
+            <div class="card" style="margin-top:1rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                    <h3 style="margin:0;">Modernization Readiness (.NET 10 LTS)</h3>
+                    <span class="badge @(modernization.ReadinessLevel == "Ready" ? "badge-completed" : modernization.ReadinessLevel == "ReviewRecommended" ? "badge-medium" : "badge-high")">
+                        @modernization.ReadinessLevel
+                    </span>
+                </div>
+                <p class="mono" style="margin-bottom:0.5rem;">Target Framework: @modernization.TargetFramework</p>
+                @foreach (var ind in modernization.LegacyIndicators)
+                {
+                    <div style="font-size:0.86rem; color:var(--cs-oxide-dark);">&bull; @ind</div>
+                }
+                @foreach (var rec in modernization.Recommendations)
+                {
+                    <div style="font-size:0.86rem; color:var(--cs-text-muted);">&rarr; @rec</div>
+                }
+            </div>
+        }
         @if (run.Metrics.Count > 0)
         {
             <div class="grid-3">
@@ -404,6 +424,7 @@
     private IReadOnlyList<MemberDto> members = [];
     private DecompileResultDto? decompileResult;
     private DependencyGraphDto? graph;
+    private ModernizationAssessmentDto? modernization;
     private IReadOnlyList<FindingDto> findings = [];
     private IReadOnlyList<SymbolSearchHitDto> searchHits = [];
     private IReadOnlyList<SourceFileEntryDto> sourceFiles = [];
@@ -451,6 +472,7 @@
             if (run is null) return;
             assemblies = await Api.GetAssembliesAsync(RunId);
             graph = await Api.GetDependenciesAsync(RunId);
+            modernization = await Api.GetModernizationAsync(RunId);
             findings = await Api.GetFindingsAsync(RunId);
             await LoadTypesAsync();
         }

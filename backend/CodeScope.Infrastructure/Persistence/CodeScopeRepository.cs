@@ -133,6 +133,19 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
         return items.Select(MapArtifact).ToList();
     }
 
+    public async Task<string?> DeleteArtifactAsync(Guid artifactId, CancellationToken ct = default)
+    {
+        var artifact = await db.Artifacts.FirstOrDefaultAsync(a => a.Id == artifactId, ct);
+        if (artifact is null) return null;
+        var storageKey = artifact.StorageKey;
+        var runs = await db.AnalysisRuns.Where(r => r.ArtifactId == artifactId).ToListAsync(ct);
+        db.AnalysisRuns.RemoveRange(runs);
+        db.Artifacts.Remove(artifact);
+        db.AuditEvents.Add(new AuditEvent { Action = "artifact.deleted", Target = artifactId.ToString(), Context = artifact.FileName });
+        await db.SaveChangesAsync(ct);
+        return storageKey;
+    }
+
     public async Task<AnalysisRunDto> CreateAnalysisRunAsync(Guid projectId, Guid artifactId, string engineProfile, CancellationToken ct = default)
     {
         var run = new AnalysisRun
@@ -196,6 +209,88 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
         }
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<bool> DeleteAnalysisRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        var run = await db.AnalysisRuns.FirstOrDefaultAsync(r => r.Id == runId, ct);
+        if (run is null) return false;
+        db.AnalysisRuns.Remove(run);
+        db.AuditEvents.Add(new AuditEvent { Action = "run.deleted", Target = runId.ToString(), Context = $"project={run.ProjectId}" });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<RetentionSweepResultDto> RunRetentionSweepAsync(CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var projects = await db.Projects.AsNoTracking().ToListAsync(ct);
+        var purged = 0;
+
+        foreach (var project in projects)
+        {
+            var cutoff = now.AddDays(-Math.Max(1, project.RetentionDays));
+            var staleRuns = await db.AnalysisRuns
+                .Where(r => r.ProjectId == project.Id && r.CreatedAt < cutoff)
+                .ToListAsync(ct);
+            if (staleRuns.Count > 0)
+            {
+                db.AnalysisRuns.RemoveRange(staleRuns);
+                purged += staleRuns.Count;
+            }
+        }
+
+        db.AuditEvents.Add(new AuditEvent { Action = "retention.sweep", Target = "system", Context = $"purgedRuns={purged}" });
+        await db.SaveChangesAsync(ct);
+        return new RetentionSweepResultDto(purged, now);
+    }
+
+    public async Task<ModernizationAssessmentDto?> GetModernizationAssessmentAsync(Guid runId, CancellationToken ct = default)
+    {
+        var run = await db.AnalysisRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct);
+        if (run is null) return null;
+
+        var assemblies = await db.Assemblies.AsNoTracking().Where(a => a.AnalysisRunId == runId).ToListAsync(ct);
+        var findings = await db.Findings.AsNoTracking().Where(f => f.AnalysisRunId == runId).ToListAsync(ct);
+        var deps = await db.Dependencies.AsNoTracking().Where(d => d.AnalysisRunId == runId).ToListAsync(ct);
+
+        var tfm = assemblies.FirstOrDefault()?.TargetFramework ?? "unknown";
+        var indicators = new List<string>();
+        var recs = new List<string>();
+
+        if (tfm.Contains(".NETFramework", StringComparison.OrdinalIgnoreCase))
+        {
+            indicators.Add($"Legacy target framework detected: {tfm}");
+            recs.Add("Plan migration to .NET 10 LTS and SDK-style project files.");
+        }
+        if (deps.Any(d => d.TargetName.Equals("System.Web", StringComparison.OrdinalIgnoreCase)))
+        {
+            indicators.Add("References System.Web (not supported on modern .NET).");
+            recs.Add("Replace System.Web dependencies with ASP.NET Core equivalents.");
+        }
+        if (findings.Any(f => f.RuleId is "CS0008" or "CS0009" or "CS0010"))
+        {
+            indicators.Add("Security/modernization pattern indicators detected (CS0008-CS0010).");
+            recs.Add("Review crypto, TLS validation, and raw SQL/deserialization findings before release.");
+        }
+        if (findings.Any(f => f.RuleId == "CS0006"))
+        {
+            indicators.Add("Architecture layer boundary violation detected (CS0006).");
+            recs.Add("Decouple Domain assemblies from Infrastructure, API, and ORM packages.");
+        }
+        if (recs.Count == 0)
+        {
+            recs.Add("No major legacy blockers identified from static metadata; validate runtime behavior with tests.");
+        }
+
+        var readiness = indicators.Count switch
+        {
+            0 => "Ready",
+            1 => "ReviewRecommended",
+            _ => "MigrationEffortRequired"
+        };
+
+        return new ModernizationAssessmentDto(runId, tfm, readiness, indicators, recs);
     }
 
     public async Task<IReadOnlyList<AssemblyDto>> GetAssembliesAsync(Guid runId, CancellationToken ct = default)

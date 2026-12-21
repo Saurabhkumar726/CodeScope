@@ -71,6 +71,17 @@ public class AuthAndApiDiffIntegrationTests
             Assert.NotNull(diff);
             Assert.True(diff!.HasBreakingChanges);
             Assert.Contains(diff.RemovedPublicMembers, m => m.Contains("LegacyMethod"));
+
+            var mod = await repo.GetModernizationAssessmentAsync(run1.Id);
+            Assert.NotNull(mod);
+            Assert.Equal("Ready", mod!.ReadinessLevel);
+
+            var sweep = await repo.RunRetentionSweepAsync();
+            Assert.Equal(0, sweep.PurgedRuns);
+
+            Assert.True(await repo.DeleteAnalysisRunAsync(run2.Id));
+            var deletedKey = await repo.DeleteArtifactAsync(art.Id);
+            Assert.Equal("lib.dll", deletedKey);
         }
         finally
         {

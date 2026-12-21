@@ -8,6 +8,13 @@ public sealed class CodeScopeApiClient(HttpClient http)
 {
     public string BaseUrl => http.BaseAddress?.ToString().TrimEnd('/') ?? string.Empty;
 
+    public void SetBearerToken(string? token)
+    {
+        http.DefaultRequestHeaders.Authorization = string.IsNullOrWhiteSpace(token)
+            ? null
+            : new AuthenticationHeaderValue("Bearer", token);
+    }
+
     public async Task<SystemHealthDto?> GetHealthAsync()
     {
         try
@@ -169,5 +176,30 @@ public sealed class CodeScopeApiClient(HttpClient http)
         var resp = await http.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(username, password));
         if (!resp.IsSuccessStatusCode) throw new InvalidOperationException("Invalid username or password.");
         return await resp.Content.ReadFromJsonAsync<AuthResponseDto>();
+    }
+
+    public async Task<AuthUserDto?> GetCurrentUserAsync()
+    {
+        try { return await http.GetFromJsonAsync<AuthUserDto>("/api/v1/auth/me"); }
+        catch { return null; }
+    }
+
+    public async Task<bool> DeleteArtifactAsync(Guid artifactId) =>
+        (await http.DeleteAsync($"/api/v1/artifacts/{artifactId}")).IsSuccessStatusCode;
+
+    public async Task<bool> DeleteRunAsync(Guid runId) =>
+        (await http.DeleteAsync($"/api/v1/analysis-runs/{runId}")).IsSuccessStatusCode;
+
+    public async Task<RetentionSweepResultDto?> RunRetentionSweepAsync()
+    {
+        var resp = await http.PostAsync("/api/v1/ops/retention-sweep", null);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<RetentionSweepResultDto>();
+    }
+
+    public async Task<ModernizationAssessmentDto?> GetModernizationAsync(Guid runId)
+    {
+        try { return await http.GetFromJsonAsync<ModernizationAssessmentDto>($"/api/v1/analysis-runs/{runId}/modernization"); }
+        catch { return null; }
     }
 }

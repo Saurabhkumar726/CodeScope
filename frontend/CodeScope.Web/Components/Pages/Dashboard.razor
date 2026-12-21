@@ -90,7 +90,10 @@
                         <td class="mono">@((art.SizeBytes / 1024.0).ToString("F1")) KB</td>
                         <td class="mono">@(art.Sha256Hash.Length >= 12 ? art.Sha256Hash[..12] : art.Sha256Hash)</td>
                         <td style="white-space:nowrap;">@art.UploadedAt.ToLocalTime().ToString("g")</td>
-                        <td><button class="btn btn-sm" @onclick="() => RerunArtifactAsync(art)">Re-run (@selectedProfile)</button></td>
+                        <td style="display:flex; gap:0.35rem;">
+                            <button class="btn btn-sm" @onclick="() => RerunArtifactAsync(art)">Re-run (@selectedProfile)</button>
+                            <button class="btn btn-sm" @onclick="() => DeleteArtifactAsync(art)">Delete</button>
+                        </td>
                     </tr>
                 }
             }
@@ -130,7 +133,10 @@
                         <td style="color:var(--cs-text-muted);">@(string.IsNullOrWhiteSpace(run.Summary) ? (run.ErrorMessage ?? "Processing...") : run.Summary)</td>
                         <td class="mono">@(run.ArtifactHash.Length >= 12 ? run.ArtifactHash[..12] : run.ArtifactHash)</td>
                         <td style="white-space:nowrap;">@run.CreatedAt.ToLocalTime().ToString("g")</td>
-                        <td><a class="btn btn-sm" href="/app/runs/@run.Id" @onclick:stopPropagation="true">Inspect</a></td>
+                        <td style="display:flex; gap:0.35rem;">
+                            <a class="btn btn-sm" href="/app/runs/@run.Id" @onclick:stopPropagation="true">Inspect</a>
+                            <button class="btn btn-sm" @onclick="() => DeleteRunAsync(run.Id)" @onclick:stopPropagation="true">Delete</button>
+                        </td>
                     </tr>
                 }
             }
@@ -199,6 +205,32 @@
         {
             errorMessage = ex.Message;
         }
+    }
+
+    private async Task DeleteArtifactAsync(ArtifactDto art)
+    {
+        try
+        {
+            if (await Api.DeleteArtifactAsync(art.Id))
+            {
+                await LoadProjectDataAsync();
+                successMessage = $"Deleted artifact '{art.FileName}'.";
+            }
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
+    }
+
+    private async Task DeleteRunAsync(Guid runId)
+    {
+        try
+        {
+            if (await Api.DeleteRunAsync(runId))
+            {
+                await LoadProjectDataAsync();
+                successMessage = "Deleted analysis run.";
+            }
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
     }
 
     private async Task CreateWorkspaceAsync()

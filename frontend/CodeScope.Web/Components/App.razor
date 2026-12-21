@@ -26,6 +26,21 @@
                     return navigator.clipboard.writeText(text);
                 }
             };
+            window.codescopeSetToken = function (tok) {
+                try { localStorage.setItem('codescope-token', tok || ''); } catch (e) { }
+            };
+            window.codescopeGetToken = function () {
+                try { return localStorage.getItem('codescope-token') || ''; } catch (e) { return ''; }
+            };
+            window.codescopeDownloadText = function (fileName, content, mimeType) {
+                var blob = new Blob([content], { type: mimeType || 'application/json' });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                a.click();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            };
         })();
     </script>
 </head>

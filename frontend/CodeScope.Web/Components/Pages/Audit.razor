@@ -7,8 +7,16 @@
         <h1>Operator &amp; Audit Log</h1>
         <p>Non-sensitive operational events and analysis run queue visibility. No source code or secrets are logged.</p>
     </div>
-    <button class="btn btn-sm" @onclick="LoadAsync">Refresh</button>
+    <div style="display:flex; gap:0.5rem;">
+        <button class="btn btn-sm" @onclick="RunSweepAsync">Run Retention Sweep</button>
+        <button class="btn btn-sm" @onclick="LoadAsync">Refresh</button>
+    </div>
 </div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="notice notice-ok">@message</div>
+}
 
 <div class="grid-3" style="margin-bottom:1.25rem;">
     <div class="card">
@@ -55,6 +63,7 @@
 @code {
     private IReadOnlyList<AuditEventDto> events = [];
     private IReadOnlyList<AnalysisRunDto> runs = [];
+    private string? message;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -62,5 +71,12 @@
     {
         events = await Api.GetAuditEventsAsync();
         runs = await Api.GetRunsAsync();
+    }
+
+    private async Task RunSweepAsync()
+    {
+        var result = await Api.RunRetentionSweepAsync();
+        message = $"Retention sweep complete: purged {result?.PurgedRuns ?? 0} stale run(s).";
+        await LoadAsync();
     }
 }
