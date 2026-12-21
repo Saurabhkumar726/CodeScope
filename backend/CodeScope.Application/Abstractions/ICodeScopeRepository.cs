@@ -29,6 +29,7 @@ public interface ICodeScopeRepository
 
     Task<DependencyGraphDto> GetDependencyGraphAsync(Guid runId, CancellationToken ct = default);
     Task<IReadOnlyList<FindingDto>> GetFindingsAsync(Guid runId, string? severity = null, CancellationToken ct = default);
+    Task<bool> UpdateFindingReviewStatusAsync(Guid findingId, string reviewStatus, CancellationToken ct = default);
     Task<SnapshotCompareDto?> CompareRunsAsync(Guid baseRunId, Guid targetRunId, CancellationToken ct = default);
 
     Task<ReportDto> SaveReportAsync(Report report, CancellationToken ct = default);

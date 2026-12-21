@@ -116,6 +116,13 @@ public sealed class CodeScopeApiClient(HttpClient http)
     public async Task<IReadOnlyList<FindingDto>> GetFindingsAsync(Guid runId) =>
         await http.GetFromJsonAsync<List<FindingDto>>($"/api/v1/analysis-runs/{runId}/findings") ?? [];
 
+    public async Task<bool> UpdateFindingReviewAsync(Guid findingId, string reviewStatus)
+    {
+        var resp = await http.PatchAsJsonAsync($"/api/v1/findings/{findingId}/review",
+            new UpdateFindingReviewRequest(reviewStatus));
+        return resp.IsSuccessStatusCode;
+    }
+
     public async Task<ReportDto> GenerateReportAsync(Guid runId, string format)
     {
         var resp = await http.PostAsJsonAsync($"/api/v1/analysis-runs/{runId}/reports", new GenerateReportRequest(format));

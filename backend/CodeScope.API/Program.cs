@@ -285,6 +285,12 @@ v1.MapGet("/analysis-runs/{id:guid}/dependencies", async (Guid id, ICodeScopeRep
 v1.MapGet("/analysis-runs/{id:guid}/findings", async (Guid id, string? severity, ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetFindingsAsync(id, severity, ct)));
 
+v1.MapPatch("/findings/{id:guid}/review", async (Guid id, UpdateFindingReviewRequest req, ICodeScopeRepository repo, CancellationToken ct) =>
+{
+    var ok = await repo.UpdateFindingReviewStatusAsync(id, req.ReviewStatus, ct);
+    return ok ? Results.Ok(new { updated = true, reviewStatus = req.ReviewStatus }) : Results.BadRequest(new { error = "Finding not found or invalid review status." });
+});
+
 // Reports
 v1.MapGet("/reports", async (Guid? runId, ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetReportsAsync(runId, ct)));

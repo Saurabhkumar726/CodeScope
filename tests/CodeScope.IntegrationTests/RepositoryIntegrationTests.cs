@@ -36,6 +36,28 @@ public class RepositoryIntegrationTests
             var run = await repo.CreateAnalysisRunAsync(project.Id, artifact.Id, "full");
             Assert.Equal("Queued", run.State);
             Assert.Equal(6, run.Stages.Count);
+
+            var finding = new CodeScope.Domain.Entities.Finding
+            {
+                AnalysisRunId = run.Id,
+                RuleId = "CS0005",
+                Title = "Test secret candidate",
+                Severity = FindingSeverity.Medium,
+                Confidence = FindingConfidence.Low,
+                Location = "Config.ApiKey",
+                Evidence = "Heuristic match"
+            };
+            db.Findings.Add(finding);
+            await db.SaveChangesAsync();
+
+            var updated = await repo.UpdateFindingReviewStatusAsync(finding.Id, "Confirmed");
+            Assert.True(updated);
+
+            var refreshed = await repo.GetFindingsAsync(run.Id);
+            Assert.Equal("Confirmed", refreshed[0].ReviewStatus);
+
+            var audits = await repo.GetAuditEventsAsync();
+            Assert.Contains(audits, a => a.Action == "finding.reviewed");
         }
         finally
         {

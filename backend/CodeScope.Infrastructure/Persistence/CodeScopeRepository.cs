@@ -296,6 +296,25 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
             .ToList();
     }
 
+    public async Task<bool> UpdateFindingReviewStatusAsync(Guid findingId, string reviewStatus, CancellationToken ct = default)
+    {
+        if (!Enum.TryParse<FindingReviewStatus>(reviewStatus, true, out var status))
+            return false;
+
+        var finding = await db.Findings.FirstOrDefaultAsync(f => f.Id == findingId, ct);
+        if (finding is null) return false;
+
+        finding.ReviewStatus = status;
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Action = "finding.reviewed",
+            Target = finding.Id.ToString(),
+            Context = $"{finding.RuleId} -> {status}"
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task<SnapshotCompareDto?> CompareRunsAsync(Guid baseRunId, Guid targetRunId, CancellationToken ct = default)
     {
         var baseRun = await db.AnalysisRuns.AsNoTracking().Include(r => r.Artifact).FirstOrDefaultAsync(r => r.Id == baseRunId, ct);

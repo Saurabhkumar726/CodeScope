@@ -184,3 +184,5 @@ public sealed record AuditEventDto(
     string Target,
     string Context,
     DateTimeOffset Timestamp);
+
+public sealed record UpdateFindingReviewRequest(string ReviewStatus);

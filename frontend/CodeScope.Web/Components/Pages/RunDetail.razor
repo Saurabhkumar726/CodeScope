@@ -266,80 +266,50 @@
     }
     else if (activeTab == "findings")
     {
-        @if (graph is not null && graph.Nodes.Count > 0)
-        {
-            <div class="card" style="margin-bottom:1rem; overflow-x:auto;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                    <strong>Interactive Dependency Map (@graph.Nodes.Count nodes, @graph.Edges.Count edges)</strong>
-                    <span style="font-size:0.78rem; color:var(--cs-slate);">Solid: observed &middot; Dashed: inferred &middot; Oxide: cycle</span>
-                </div>
-                @{
-                    var displayNodes = graph.Nodes.Take(16).ToList();
-                    var cycleNodes = graph.CircularChains.SelectMany(c => c).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    var positions = new Dictionary<string, (double X, double Y)>(StringComparer.OrdinalIgnoreCase);
-                    var svgW = 760.0;
-                    var svgH = Math.Max(220.0, 120.0 + displayNodes.Count * 16.0);
-                    var cx = svgW / 2.0;
-                    var cy = svgH / 2.0;
-                    var rx = Math.Min(300.0, svgW * 0.38);
-                    var ry = Math.Min(160.0, svgH * 0.36);
-                    for (var i = 0; i < displayNodes.Count; i++)
-                    {
-                        var angle = (2.0 * Math.PI * i) / Math.Max(1, displayNodes.Count) - (Math.PI / 2.0);
-                        positions[displayNodes[i].Id] = (cx + rx * Math.Cos(angle), cy + ry * Math.Sin(angle));
-                    }
-                }
-                <svg viewBox="0 0 @svgW @svgH" style="width:100%; max-height:360px; background:#FAF8F3; border:1px solid #E4DFD3; border-radius:3px;">
-                    @foreach (var edge in graph.Edges.Take(60))
-                    {
-                        if (positions.TryGetValue(edge.Source, out var p1) && positions.TryGetValue(edge.Target, out var p2))
-                        {
-                            var isCycleEdge = cycleNodes.Contains(edge.Source) && cycleNodes.Contains(edge.Target);
-                            var stroke = isCycleEdge ? "#B76445" : "#74818A";
-                            var dash = edge.IsInferred ? "4,4" : "none";
-                            <line x1="@p1.X.ToString("F1")" y1="@p1.Y.ToString("F1")"
-                                  x2="@p2.X.ToString("F1")" y2="@p2.Y.ToString("F1")"
-                                  stroke="@stroke" stroke-width="@(isCycleEdge ? "2" : "1.2")"
-                                  stroke-dasharray="@dash" opacity="0.7" />
-                        }
-                    }
-                    @foreach (var node in displayNodes)
-                    {
-                        var pos = positions[node.Id];
-                        var inCycle = cycleNodes.Contains(node.Id);
-                        var shortLabel = node.Label.Length > 20 ? node.Label[..18] + ".." : node.Label;
-                        <g>
-                            <circle cx="@pos.X.ToString("F1")" cy="@pos.Y.ToString("F1")" r="10"
-                                    fill="@(inCycle ? "#B76445" : (node.Kind == "source" ? "#202725" : "#74826A"))"
-                                    stroke="#FAF8F3" stroke-width="2" />
-                            <text x="@pos.X.ToString("F1")" y="@((pos.Y + 22).ToString("F1"))"
-                                  text-anchor="middle" font-size="10" font-family="ui-monospace,Consolas,monospace"
-                                  fill="#202725">@shortLabel</text>
-                        </g>
-                    }
-                </svg>
-            </div>
-        }
+        <div style="display:flex; gap:0.65rem; align-items:center; margin-bottom:0.75rem;">
+            <select class="input" @bind="findingSeverityFilter">
+                <option value="">All severities</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+                <option value="Info">Info</option>
+            </select>
+            <span style="font-size:0.84rem; color:var(--cs-slate);">Showing @FilteredFindings.Count() of @findings.Count finding(s)</span>
+        </div>
         <div class="table-wrap">
             <table class="cs-table">
                 <thead>
-                    <tr><th>Rule</th><th>Severity</th><th>Title</th><th>Location</th><th>Evidence</th></tr>
+                    <tr><th>Rule</th><th>Severity</th><th>Title</th><th>Location</th><th>Review</th></tr>
                 </thead>
                 <tbody>
-                    @if (findings.Count == 0)
+                    @if (!FilteredFindings.Any())
                     {
-                        <tr><td colspan="5" style="text-align:center; padding:1.25rem; color:var(--cs-text-muted);">No baseline findings reported for this run.</td></tr>
+                        <tr><td colspan="5" style="text-align:center; padding:1.25rem; color:var(--cs-text-muted);">No findings match the current filter.</td></tr>
                     }
                     else
                     {
-                        @foreach (var f in findings)
+                        @foreach (var f in FilteredFindings)
                         {
                             <tr>
                                 <td class="mono">@f.RuleId</td>
                                 <td><span class="badge badge-@f.Severity.ToLowerInvariant()">@f.Severity</span></td>
-                                <td><strong>@f.Title</strong><div style="font-size:0.82rem; color:var(--cs-text-muted);">@f.Explanation</div></td>
+                                <td>
+                                    <strong>@f.Title</strong>
+                                    <div style="font-size:0.82rem; color:var(--cs-text-muted);">@f.Explanation</div>
+                                    <div style="font-size:0.76rem; color:var(--cs-slate);">Evidence: @f.Evidence</div>
+                                </td>
                                 <td class="mono">@f.Location</td>
-                                <td style="color:var(--cs-text-muted);">@f.Evidence</td>
+                                <td>
+                                    <select class="input" style="font-size:0.8rem; padding:0.25rem 0.4rem;"
+                                            value="@f.ReviewStatus"
+                                            @onchange="e => UpdateReviewAsync(f.Id, e.Value?.ToString())">
+                                        <option value="Open">Open</option>
+                                        <option value="Confirmed">Confirmed</option>
+                                        <option value="Dismissed">Dismissed</option>
+                                        <option value="FalsePositive">FalsePositive</option>
+                                    </select>
+                                </td>
                             </tr>
                         }
                     }
@@ -360,6 +330,10 @@
     private DecompileResultDto? decompileResult;
     private DependencyGraphDto? graph;
     private IReadOnlyList<FindingDto> findings = [];
+    private string findingSeverityFilter = string.Empty;
+    private IEnumerable<FindingDto> FilteredFindings => string.IsNullOrWhiteSpace(findingSeverityFilter)
+        ? findings
+        : findings.Where(f => string.Equals(f.Severity, findingSeverityFilter, StringComparison.OrdinalIgnoreCase));
     private string activeTab = "overview";
     private string typeSearch = string.Empty;
     private bool publicOnly;
@@ -450,6 +424,21 @@
         if (decompileResult is null) return;
         await JS.InvokeVoidAsync("codescopeCopyText", decompileResult.Code);
         copied = true;
+    }
+
+    private async Task UpdateReviewAsync(Guid findingId, string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status)) return;
+        try
+        {
+            await Api.UpdateFindingReviewAsync(findingId, status);
+            findings = await Api.GetFindingsAsync(RunId);
+            message = $"Updated finding review status to '{status}'.";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
     }
 
     private async Task CancelRunAsync()
