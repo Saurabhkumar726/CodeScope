@@ -33,4 +33,40 @@ public class StaticRuleAnalyzerTests
         Assert.True(result.Succeeded);
         Assert.Contains(result.Findings, f => f.RuleId == "CS0005" && f.IsInferred && f.Title.Contains("ApiKey"));
     }
+
+    [Fact]
+    public async Task StaticRuleAnalyzer_DetectsLayerViolationCryptoTlsAndExecRules()
+    {
+        var ctx = new AnalysisContext
+        {
+            AnalysisRunId = Guid.NewGuid(),
+            ArtifactPath = "domain.dll",
+            OriginalFileName = "Acme.Domain.dll",
+            ArtifactHash = "hash2",
+            Classification = ArtifactClassification.ManagedPe,
+            WorkingDirectory = Path.GetTempPath()
+        };
+
+        var asm = new AnalyzedAssembly { Name = "Acme.Domain", IsManaged = true };
+        var type = new AnalyzedType { Name = "Helper", FullName = "Acme.Domain.Helper" };
+        type.Members.Add(new AnalyzedMember { Name = "ComputeMd5", Kind = "method" });
+        type.Members.Add(new AnalyzedMember { Name = "DangerousAcceptAnyServerCertificate", Kind = "property" });
+        type.Members.Add(new AnalyzedMember { Name = "RunExecuteSqlRaw", Kind = "method" });
+        asm.Types.Add(type);
+        ctx.Assemblies.Add(asm);
+        ctx.Dependencies.Add(new DependencyRecord
+        {
+            SourceName = "Acme.Domain",
+            TargetName = "Acme.Infrastructure",
+            Kind = DependencyKind.ProjectReference,
+            Evidence = "Acme.Domain.csproj"
+        });
+
+        var result = await new StaticRuleAnalyzer().AnalyzeAsync(ctx, CancellationToken.None);
+
+        Assert.Contains(result.Findings, f => f.RuleId == "CS0006");
+        Assert.Contains(result.Findings, f => f.RuleId == "CS0008");
+        Assert.Contains(result.Findings, f => f.RuleId == "CS0009");
+        Assert.Contains(result.Findings, f => f.RuleId == "CS0010");
+    }
 }

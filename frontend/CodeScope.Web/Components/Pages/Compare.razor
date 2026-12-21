@@ -38,6 +38,33 @@
     </div>
 </div>
 
+@if (apiDiff is not null)
+{
+    <div class="card" style="margin-bottom:1rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+            <h3 style="margin:0;">Public API Surface &amp; Breaking-Change Inventory</h3>
+            <span class="badge @(apiDiff.HasBreakingChanges ? "badge-high" : "badge-completed")">
+                @(apiDiff.HasBreakingChanges ? "Breaking Changes" : "Compatible")
+            </span>
+        </div>
+        <p style="margin-bottom:0.65rem;">@apiDiff.Summary</p>
+        @if (apiDiff.RemovedPublicTypes.Count > 0 || apiDiff.RemovedPublicMembers.Count > 0)
+        {
+            <div style="margin-bottom:0.5rem;">
+                @foreach (var t in apiDiff.RemovedPublicTypes.Take(20)) { <div class="mono" style="color:var(--cs-oxide);">- public type @t</div> }
+                @foreach (var m in apiDiff.RemovedPublicMembers.Take(20)) { <div class="mono" style="color:var(--cs-oxide);">- public member @m</div> }
+            </div>
+        }
+        @if (apiDiff.AddedPublicTypes.Count > 0 || apiDiff.AddedPublicMembers.Count > 0)
+        {
+            <div>
+                @foreach (var t in apiDiff.AddedPublicTypes.Take(20)) { <div class="mono" style="color:var(--cs-lichen);">+ public type @t</div> }
+                @foreach (var m in apiDiff.AddedPublicMembers.Take(20)) { <div class="mono" style="color:var(--cs-lichen);">+ public member @m</div> }
+            </div>
+        }
+    </div>
+}
+
 @if (diff is not null)
 {
     <div class="notice notice-warn">@diff.Disclaimer</div>
@@ -84,6 +111,7 @@
     private Guid baseRunId;
     private Guid targetRunId;
     private SnapshotCompareDto? diff;
+    private ApiSurfaceDiffDto? apiDiff;
     private string? error;
 
     protected override async Task OnInitializedAsync()
@@ -113,6 +141,7 @@
         {
             error = null;
             diff = await Api.CompareRunsAsync(baseRunId, targetRunId);
+            apiDiff = await Api.GetApiSurfaceDiffAsync(baseRunId, targetRunId);
         }
         catch (Exception ex)
         {

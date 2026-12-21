@@ -113,6 +113,7 @@ public sealed class RoslynSourceAnalyzer : IArtifactAnalyzer
         int syntaxErrorCount = 0;
         int totalTypes = 0;
         int totalMembers = 0;
+        int totalComplexity = 0;
 
         foreach (var csFile in csFiles)
         {
@@ -185,6 +186,7 @@ public sealed class RoslynSourceAnalyzer : IArtifactAnalyzer
                             case MethodDeclarationSyntax m:
                                 totalMembers++;
                                 var mLine = m.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                                totalComplexity += EstimateCyclomaticComplexity(m);
                                 analyzedType.Members.Add(new AnalyzedMember
                                 {
                                     TypeId = analyzedType.Id,
@@ -230,6 +232,7 @@ public sealed class RoslynSourceAnalyzer : IArtifactAnalyzer
         metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "typeCount", Value = totalTypes.ToString() });
         metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "memberCount", Value = totalMembers.ToString() });
         metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "syntaxErrorCount", Value = syntaxErrorCount.ToString() });
+        metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "cyclomaticComplexityTotal", Value = totalComplexity.ToString() });
 
         if (syntaxErrorCount > 0)
         {
@@ -252,6 +255,26 @@ public sealed class RoslynSourceAnalyzer : IArtifactAnalyzer
     {
         var ns = node.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().FirstOrDefault();
         return ns?.Name.ToString() ?? string.Empty;
+    }
+
+    private static int EstimateCyclomaticComplexity(MethodDeclarationSyntax method)
+    {
+        var complexity = 1;
+        foreach (var node in method.DescendantNodes())
+        {
+            if (node is IfStatementSyntax or WhileStatementSyntax or ForStatementSyntax
+                or ForEachStatementSyntax or CaseSwitchLabelSyntax or CatchClauseSyntax
+                or ConditionalExpressionSyntax or SwitchExpressionArmSyntax)
+            {
+                complexity++;
+            }
+            else if (node is BinaryExpressionSyntax bin &&
+                     (bin.IsKind(SyntaxKind.LogicalAndExpression) || bin.IsKind(SyntaxKind.LogicalOrExpression)))
+            {
+                complexity++;
+            }
+        }
+        return complexity;
     }
 
     private static string ExtractVisibility(SyntaxTokenList modifiers)

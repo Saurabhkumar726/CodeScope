@@ -73,7 +73,8 @@ public enum ReportFormat
     Json = 0,
     Html = 1,
     Sarif = 2,
-    CycloneDx = 3
+    CycloneDx = 3,
+    Pdf = 4
 }
 
 public enum ReportStatus

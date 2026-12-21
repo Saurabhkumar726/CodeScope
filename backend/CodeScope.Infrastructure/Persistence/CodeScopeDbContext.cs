@@ -19,6 +19,7 @@ public sealed class CodeScopeDbContext(DbContextOptions<CodeScopeDbContext> opti
     public DbSet<MetricRecord> Metrics => Set<MetricRecord>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<UserAccount> Users => Set<UserAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -124,6 +125,13 @@ public sealed class CodeScopeDbContext(DbContextOptions<CodeScopeDbContext> opti
         modelBuilder.Entity<AuditEvent>(b =>
         {
             b.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<UserAccount>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Username).HasMaxLength(80).IsRequired();
+            b.HasIndex(x => x.Username).IsUnique();
         });
 
         // SQLite does not support ORDER BY on DateTimeOffset directly.

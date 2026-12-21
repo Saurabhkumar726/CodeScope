@@ -1,17 +1,22 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using CodeScope.API.Hubs;
 using CodeScope.AnalysisEngine;
 using CodeScope.AnalysisEngine.Decompiler;
 using CodeScope.AnalysisEngine.Metadata;
 using CodeScope.AnalysisEngine.Rules;
 using CodeScope.AnalysisEngine.Source;
 using CodeScope.Application.Abstractions;
+using CodeScope.Application.Services;
 using CodeScope.Contracts.V1;
 using CodeScope.Domain.Entities;
 using CodeScope.Domain.Enums;
 using CodeScope.Infrastructure;
+using CodeScope.Infrastructure.Auth;
 using CodeScope.Infrastructure.Persistence;
 using CodeScope.Infrastructure.Storage;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -24,6 +29,8 @@ builder.Services.AddSingleton<StaticRuleAnalyzer>();
 builder.Services.AddSingleton<DecompilerService>();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton(new SessionTokenService(builder.Configuration["Auth:TokenSecret"]));
 
 if (builder.Configuration.GetValue("Worker:RunEmbedded", true))
 {
@@ -76,6 +83,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.MapOpenApi();
+app.MapHub<AnalysisHub>("/hubs/analysis");
 
 // Health endpoints
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
@@ -93,6 +101,62 @@ app.MapGet("/health/ready", async (ICodeScopeRepository repo, CancellationToken 
 });
 
 var v1 = app.MapGroup("/api/v1");
+
+// Auth endpoints (local-first; first registered user becomes Owner)
+v1.MapGet("/auth/status", async (CodeScopeDbContext db, IConfiguration config, CancellationToken ct) =>
+{
+    var count = await db.Users.CountAsync(ct);
+    var hasAdmin = await db.Users.AnyAsync(u => u.Role == WorkspaceRole.Owner || u.Role == WorkspaceRole.Admin, ct);
+    return Results.Ok(new AuthStatusDto(config.GetValue("Auth:Required", false), count, hasAdmin));
+});
+
+v1.MapPost("/auth/register", async (RegisterRequest req, CodeScopeDbContext db, SessionTokenService tokens, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 6)
+        return Results.BadRequest(new { error = "Username is required and password must be at least 6 characters." });
+
+    var normalized = req.Username.Trim().ToLowerInvariant();
+    if (await db.Users.AnyAsync(u => u.Username == normalized, ct))
+        return Results.Conflict(new { error = "Username already exists." });
+
+    var isFirst = !await db.Users.AnyAsync(ct);
+    var user = new UserAccount
+    {
+        Username = normalized,
+        DisplayName = string.IsNullOrWhiteSpace(req.DisplayName) ? req.Username.Trim() : req.DisplayName.Trim(),
+        PasswordHash = PasswordHasher.Hash(req.Password),
+        Role = isFirst ? WorkspaceRole.Owner : WorkspaceRole.Analyst
+    };
+    db.Users.Add(user);
+    db.AuditEvents.Add(new AuditEvent { Actor = user.Username, Action = "auth.registered", Target = user.Id.ToString(), Context = user.Role.ToString() });
+    await db.SaveChangesAsync(ct);
+
+    var token = tokens.CreateToken(user.Id, user.Username, user.Role.ToString());
+    return Results.Created($"/api/v1/auth/me", new AuthResponseDto(token, new AuthUserDto(user.Id, user.Username, user.DisplayName, user.Role.ToString())));
+});
+
+v1.MapPost("/auth/login", async (LoginRequest req, CodeScopeDbContext db, SessionTokenService tokens, CancellationToken ct) =>
+{
+    var normalized = (req.Username ?? string.Empty).Trim().ToLowerInvariant();
+    var user = await db.Users.FirstOrDefaultAsync(u => u.Username == normalized, ct);
+    if (user is null || !PasswordHasher.Verify(req.Password ?? string.Empty, user.PasswordHash))
+        return Results.Unauthorized();
+
+    db.AuditEvents.Add(new AuditEvent { Actor = user.Username, Action = "auth.login", Target = user.Id.ToString(), Context = "success" });
+    await db.SaveChangesAsync(ct);
+    var token = tokens.CreateToken(user.Id, user.Username, user.Role.ToString());
+    return Results.Ok(new AuthResponseDto(token, new AuthUserDto(user.Id, user.Username, user.DisplayName, user.Role.ToString())));
+});
+
+v1.MapGet("/auth/me", async (HttpRequest req, CodeScopeDbContext db, SessionTokenService tokens, CancellationToken ct) =>
+{
+    var auth = req.Headers.Authorization.ToString();
+    var token = auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? auth[7..].Trim() : auth;
+    var parsed = tokens.ValidateToken(token);
+    if (parsed is null) return Results.Unauthorized();
+    var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == parsed.Value.UserId, ct);
+    return user is null ? Results.Unauthorized() : Results.Ok(new AuthUserDto(user.Id, user.Username, user.DisplayName, user.Role.ToString()));
+});
 
 // Workspaces
 v1.MapGet("/workspaces", async (ICodeScopeRepository repo, CancellationToken ct) =>
@@ -186,6 +250,68 @@ v1.MapGet("/analysis-runs/compare", async (Guid baseRunId, Guid targetRunId, ICo
 {
     var diff = await repo.CompareRunsAsync(baseRunId, targetRunId, ct);
     return diff is null ? Results.NotFound(new { error = "One or both analysis runs were not found." }) : Results.Ok(diff);
+});
+
+v1.MapGet("/analysis-runs/api-diff", async (Guid baseRunId, Guid targetRunId, ICodeScopeRepository repo, CancellationToken ct) =>
+{
+    var diff = await repo.CompareApiSurfaceAsync(baseRunId, targetRunId, ct);
+    return diff is null ? Results.NotFound(new { error = "One or both analysis runs were not found." }) : Results.Ok(diff);
+});
+
+v1.MapGet("/analysis-runs/{id:guid}/source-files", async (Guid id, CodeScopeDbContext db, IArtifactStorage storage, CancellationToken ct) =>
+{
+    var run = await db.AnalysisRuns.AsNoTracking().Include(r => r.Artifact).FirstOrDefaultAsync(r => r.Id == id, ct);
+    if (run?.Artifact is null) return Results.NotFound();
+    var path = ((LocalArtifactStorage)storage).ResolveSafePath(run.Artifact.StorageKey);
+    if (!File.Exists(path)) return Results.NotFound();
+
+    var entries = new List<SourceFileEntryDto>();
+    if (run.Artifact.Classification == ArtifactClassification.SourceArchive)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        foreach (var e in zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name) &&
+            (e.FullName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ||
+             e.FullName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ||
+             e.FullName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
+             e.FullName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase))).Take(200))
+        {
+            entries.Add(new SourceFileEntryDto(e.FullName.Replace('\\', '/'), e.Length));
+        }
+    }
+    else if (run.Artifact.Classification is ArtifactClassification.CSharpSource or ArtifactClassification.Project or ArtifactClassification.Solution)
+    {
+        entries.Add(new SourceFileEntryDto(run.Artifact.FileName, run.Artifact.SizeBytes));
+    }
+    return Results.Ok(entries);
+});
+
+v1.MapGet("/analysis-runs/{id:guid}/source-content", async (Guid id, string file, CodeScopeDbContext db, IArtifactStorage storage, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(file) || file.Contains("..")) return Results.BadRequest(new { error = "Invalid file path." });
+    var run = await db.AnalysisRuns.AsNoTracking().Include(r => r.Artifact).FirstOrDefaultAsync(r => r.Id == id, ct);
+    if (run?.Artifact is null) return Results.NotFound();
+    var path = ((LocalArtifactStorage)storage).ResolveSafePath(run.Artifact.StorageKey);
+    if (!File.Exists(path)) return Results.NotFound();
+
+    string text;
+    if (run.Artifact.Classification == ArtifactClassification.SourceArchive)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        var entry = zip.Entries.FirstOrDefault(e => string.Equals(e.FullName.Replace('\\', '/'), file.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
+        if (entry is null) return Results.NotFound();
+        using var sr = new StreamReader(entry.Open());
+        text = await sr.ReadToEndAsync(ct);
+    }
+    else
+    {
+        text = await File.ReadAllTextAsync(path, ct);
+    }
+
+    const int maxChars = 64_000;
+    var truncated = text.Length > maxChars;
+    if (truncated) text = text[..maxChars];
+    var lang = file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? "csharp" : "text";
+    return Results.Ok(new SourceFileContentDto(file, lang, text, truncated));
 });
 
 v1.MapPost("/projects/{id:guid}/analysis-runs", async (
@@ -314,15 +440,39 @@ v1.MapPost("/analysis-runs/{id:guid}/reports", async (
     var findings = await repo.GetFindingsAsync(id, null, ct);
 
     var formatKey = (req.Format ?? "json").Trim().ToLowerInvariant();
-    var (format, content, ext) = formatKey switch
+    ReportFormat format;
+    byte[] bytes;
+    string ext;
+    switch (formatKey)
     {
-        "html" => (ReportFormat.Html, generator.GenerateHtml(run, assemblies, graph, findings), "html"),
-        "sarif" => (ReportFormat.Sarif, generator.GenerateSarif(run, findings), "sarif.json"),
-        "sbom" or "cyclonedx" => (ReportFormat.CycloneDx, generator.GenerateCycloneDxSbom(run, assemblies, graph), "cdx.json"),
-        _ => (ReportFormat.Json, generator.GenerateJson(run, assemblies, graph, findings), "json")
-    };
+        case "html":
+            format = ReportFormat.Html;
+            bytes = Encoding.UTF8.GetBytes(generator.GenerateHtml(run, assemblies, graph, findings));
+            ext = "html";
+            break;
+        case "sarif":
+            format = ReportFormat.Sarif;
+            bytes = Encoding.UTF8.GetBytes(generator.GenerateSarif(run, findings));
+            ext = "sarif.json";
+            break;
+        case "sbom":
+        case "cyclonedx":
+            format = ReportFormat.CycloneDx;
+            bytes = Encoding.UTF8.GetBytes(generator.GenerateCycloneDxSbom(run, assemblies, graph));
+            ext = "cdx.json";
+            break;
+        case "pdf":
+            format = ReportFormat.Pdf;
+            bytes = PdfReportGenerator.Generate(run, assemblies, graph, findings);
+            ext = "pdf";
+            break;
+        default:
+            format = ReportFormat.Json;
+            bytes = Encoding.UTF8.GetBytes(generator.GenerateJson(run, assemblies, graph, findings));
+            ext = "json";
+            break;
+    }
 
-    var bytes = Encoding.UTF8.GetBytes(content);
     var checksum = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     var reportId = Guid.NewGuid();
     var storageKey = $"reports/{reportId:N}.{ext}";
@@ -361,6 +511,7 @@ v1.MapGet("/reports/{id:guid}/download", async (
         ReportFormat.Html => "text/html; charset=utf-8",
         ReportFormat.Sarif => "application/sarif+json; charset=utf-8",
         ReportFormat.CycloneDx => "application/vnd.cyclonedx+json; charset=utf-8",
+        ReportFormat.Pdf => "application/pdf",
         _ => "application/json; charset=utf-8"
     };
     var ext = report.Format switch
@@ -368,6 +519,7 @@ v1.MapGet("/reports/{id:guid}/download", async (
         ReportFormat.Html => "html",
         ReportFormat.Sarif => "sarif.json",
         ReportFormat.CycloneDx => "cdx.json",
+        ReportFormat.Pdf => "pdf",
         _ => "json"
     };
     return Results.File(stream, contentType, $"codescope-report-{report.AnalysisRunId:N}.{ext}");
@@ -380,6 +532,7 @@ app.Run();
 public sealed class EmbeddedAnalysisWorker(
     IServiceProvider serviceProvider,
     IOptions<SafeIntakeOptions> intakeOptions,
+    IHubContext<AnalysisHub> hubContext,
     ManagedMetadataAnalyzer metadataAnalyzer,
     RoslynSourceAnalyzer sourceAnalyzer,
     StaticRuleAnalyzer ruleAnalyzer,
@@ -491,7 +644,9 @@ public sealed class EmbeddedAnalysisWorker(
                     continue;
                 }
 
-                var res = await analyzer.AnalyzeAsync(context, ct);
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(60));
+                var res = await analyzer.AnalyzeAsync(context, timeoutCts.Token);
                 context.Assemblies.AddRange(res.Assemblies);
                 context.Dependencies.AddRange(res.Dependencies);
                 context.Findings.AddRange(res.Findings);
@@ -514,6 +669,7 @@ public sealed class EmbeddedAnalysisWorker(
             run.CompletedAt = DateTimeOffset.UtcNow;
             run.Summary = $"{context.Assemblies.Count} assembly/unit(s), {context.Dependencies.Count} edge(s), {context.Findings.Count} finding(s).";
             await db.SaveChangesAsync(ct);
+            await hubContext.Clients.Group(AnalysisHub.GroupName(run.Id)).SendAsync("RunUpdated", run.Id, run.State.ToString(), ct);
         }
         catch (Exception ex)
         {
@@ -528,7 +684,7 @@ public sealed class EmbeddedAnalysisWorker(
         }
     }
 
-    private static async Task UpdateStage(CodeScopeDbContext db, AnalysisRun run, string key, AnalysisStageState state, string analyzerId, string diag, CancellationToken ct)
+    private async Task UpdateStage(CodeScopeDbContext db, AnalysisRun run, string key, AnalysisStageState state, string analyzerId, string diag, CancellationToken ct)
     {
         var stage = run.Stages.FirstOrDefault(s => s.StageKey == key);
         if (stage is null) return;
@@ -540,6 +696,7 @@ public sealed class EmbeddedAnalysisWorker(
         stage.StartedAt ??= DateTimeOffset.UtcNow;
         stage.CompletedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        await hubContext.Clients.Group(AnalysisHub.GroupName(run.Id)).SendAsync("RunUpdated", run.Id, run.State.ToString(), ct);
     }
 }
 

@@ -14,3 +14,27 @@ public sealed record SnapshotCompareDto(
     IReadOnlyList<string> NewFindings,
     IReadOnlyList<string> ResolvedFindings,
     string Disclaimer);
+
+public sealed record ApiSurfaceDiffDto(
+    Guid BaseRunId,
+    Guid TargetRunId,
+    bool HasBreakingChanges,
+    IReadOnlyList<string> AddedPublicTypes,
+    IReadOnlyList<string> RemovedPublicTypes,
+    IReadOnlyList<string> AddedPublicMembers,
+    IReadOnlyList<string> RemovedPublicMembers,
+    string Summary);
+
+public sealed record SourceFileEntryDto(string Path, long SizeBytes);
+
+public sealed record SourceFileContentDto(string Path, string Language, string Content, bool Truncated);
+
+public sealed record RegisterRequest(string Username, string Password, string DisplayName);
+
+public sealed record LoginRequest(string Username, string Password);
+
+public sealed record AuthUserDto(Guid Id, string Username, string DisplayName, string Role);
+
+public sealed record AuthResponseDto(string Token, AuthUserDto User);
+
+public sealed record AuthStatusDto(bool AuthRequired, int UserCount, bool HasAdmin);

@@ -6,14 +6,24 @@ namespace CodeScope.AnalysisEngine.Rules;
 public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
 {
     public string AnalyzerId => "codescope.rules.baseline";
-    public string Version => "1.1.0";
+    public string Version => "1.2.0";
 
     private static readonly string[] SecretNameKeywords =
         ["password", "secret", "apikey", "api_key", "accesstoken", "access_token", "privatekey", "clientsecret"];
 
+    private static readonly string[] WeakCryptoKeywords =
+        ["md5", "sha1", "rc2", "tripledes", "des_"];
+
+    private static readonly string[] TlsBypassKeywords =
+        ["dangerousacceptanyservercertificate", "servercertificatevalidationcallback", "servicepointmanager"];
+
+    private static readonly string[] ExecKeywords =
+        ["processstartinfo", "executesqlraw", "fromsqlraw", "binaryformatter"];
+
     public Task<AnalyzerResult> AnalyzeAsync(AnalysisContext context, CancellationToken cancellationToken)
     {
         var findings = new List<Finding>();
+        var metrics = new List<MetricRecord>();
 
         // Rule CS0001: Native binary limitation notice
         if (context.Assemblies.Any(a => !a.IsManaged))
@@ -33,11 +43,15 @@ public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
             });
         }
 
-        // Rule CS0002: Large type indicator (maintainability heuristic)
+        // Rule CS0002, CS0005, CS0007, CS0008, CS0009, CS0010
+        int totalInternalTypes = 0;
         foreach (var asm in context.Assemblies)
         {
             foreach (var type in asm.Types)
             {
+                if (type.Visibility == "internal" && !type.Name.StartsWith('<'))
+                    totalInternalTypes++;
+
                 if (type.Members.Count >= 30)
                 {
                     findings.Add(new Finding
@@ -55,11 +69,36 @@ public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
                     });
                 }
 
-                // Rule CS0005: Secret-bearing member name candidate (never logs raw secret values)
-                foreach (var member in type.Members.Where(m => m.Kind is "field" or "property"))
+                // Rule CS0007: Unreferenced internal type candidate (heuristic)
+                if (type.Visibility == "internal" && type.Kind == "class" && !type.Name.StartsWith('<'))
+                {
+                    var isReferenced = context.Dependencies.Any(d =>
+                        d.TargetName.Equals(type.Name, StringComparison.OrdinalIgnoreCase) ||
+                        d.TargetName.Equals(type.FullName, StringComparison.OrdinalIgnoreCase));
+                    if (!isReferenced && type.Members.Count <= 3)
+                    {
+                        findings.Add(new Finding
+                        {
+                            AnalysisRunId = context.AnalysisRunId,
+                            RuleId = "CS0007",
+                            RuleVersion = Version,
+                            Title = $"Potential dead/minimal internal type: {type.Name}",
+                            Severity = FindingSeverity.Info,
+                            Confidence = FindingConfidence.Low,
+                            Location = type.SourceLocation ?? type.FullName,
+                            Evidence = "Internal class with <=3 members and no observed inheritance/interface target edges.",
+                            Explanation = "Heuristic signal only; verify reflection, DI registration, and runtime usage before removing code.",
+                            IsInferred = true
+                        });
+                    }
+                }
+
+                foreach (var member in type.Members)
                 {
                     var lower = member.Name.ToLowerInvariant();
-                    if (SecretNameKeywords.Any(k => lower.Contains(k, StringComparison.Ordinal)))
+
+                    // Rule CS0005: Secret-bearing member name candidate (never logs raw secret values)
+                    if (member.Kind is "field" or "property" && SecretNameKeywords.Any(k => lower.Contains(k, StringComparison.Ordinal)))
                     {
                         findings.Add(new Finding
                         {
@@ -72,6 +111,60 @@ public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
                             Location = member.SourceLocation ?? $"{type.FullName}.{member.Name}",
                             Evidence = $"Member name '{member.Name}' matches credential keyword heuristic (value not inspected or logged).",
                             Explanation = "Review whether sensitive values are sourced securely from environment/secret storage rather than embedded in code.",
+                            IsInferred = true
+                        });
+                    }
+
+                    // Rule CS0008: Weak/legacy cryptography indicator
+                    if (WeakCryptoKeywords.Any(k => lower.Contains(k, StringComparison.Ordinal)))
+                    {
+                        findings.Add(new Finding
+                        {
+                            AnalysisRunId = context.AnalysisRunId,
+                            RuleId = "CS0008",
+                            RuleVersion = Version,
+                            Title = $"Weak/legacy crypto indicator: {type.Name}.{member.Name}",
+                            Severity = FindingSeverity.Medium,
+                            Confidence = FindingConfidence.Medium,
+                            Location = member.SourceLocation ?? $"{type.FullName}.{member.Name}",
+                            Evidence = $"Member name '{member.Name}' matches legacy algorithm heuristic (MD5/SHA1/DES/RC2).",
+                            Explanation = "If used for security purposes (passwords, signatures, encryption), migrate to modern primitives (SHA-256+, AES-GCM, PBKDF2/Argon2).",
+                            IsInferred = true
+                        });
+                    }
+
+                    // Rule CS0009: TLS validation bypass indicator
+                    if (TlsBypassKeywords.Any(k => lower.Contains(k, StringComparison.Ordinal)))
+                    {
+                        findings.Add(new Finding
+                        {
+                            AnalysisRunId = context.AnalysisRunId,
+                            RuleId = "CS0009",
+                            RuleVersion = Version,
+                            Title = $"TLS validation configuration indicator: {type.Name}.{member.Name}",
+                            Severity = FindingSeverity.High,
+                            Confidence = FindingConfidence.Medium,
+                            Location = member.SourceLocation ?? $"{type.FullName}.{member.Name}",
+                            Evidence = $"Identifier '{member.Name}' relates to TLS certificate validation.",
+                            Explanation = "Ensure server certificate validation is never bypassed in production deployments.",
+                            IsInferred = true
+                        });
+                    }
+
+                    // Rule CS0010: Risky execution / deserialization indicator
+                    if (ExecKeywords.Any(k => lower.Contains(k, StringComparison.Ordinal)))
+                    {
+                        findings.Add(new Finding
+                        {
+                            AnalysisRunId = context.AnalysisRunId,
+                            RuleId = "CS0010",
+                            RuleVersion = Version,
+                            Title = $"Sensitive execution/deserialization API indicator: {type.Name}.{member.Name}",
+                            Severity = FindingSeverity.High,
+                            Confidence = FindingConfidence.Medium,
+                            Location = member.SourceLocation ?? $"{type.FullName}.{member.Name}",
+                            Evidence = $"Identifier '{member.Name}' matches risky execution/raw SQL/deserialization heuristic.",
+                            Explanation = "Verify strict input parameterization/allow-listing and avoid unsafe binary deserializers.",
                             IsInferred = true
                         });
                     }
@@ -130,11 +223,43 @@ public sealed class StaticRuleAnalyzer : IArtifactAnalyzer
             }
         }
 
+        // Rule CS0006: Clean Architecture layer boundary heuristic
+        foreach (var dep in context.Dependencies.Where(d => d.Kind is DependencyKind.AssemblyReference or DependencyKind.ProjectReference))
+        {
+            var srcIsDomain = dep.SourceName.EndsWith(".Domain", StringComparison.OrdinalIgnoreCase);
+            var targetIsForbidden =
+                dep.TargetName.Contains(".Infrastructure", StringComparison.OrdinalIgnoreCase) ||
+                dep.TargetName.Contains(".API", StringComparison.OrdinalIgnoreCase) ||
+                dep.TargetName.Contains("EntityFrameworkCore", StringComparison.OrdinalIgnoreCase);
+
+            if (srcIsDomain && targetIsForbidden)
+            {
+                findings.Add(new Finding
+                {
+                    AnalysisRunId = context.AnalysisRunId,
+                    RuleId = "CS0006",
+                    RuleVersion = Version,
+                    Title = $"Architecture layer violation: {dep.SourceName} -> {dep.TargetName}",
+                    Severity = FindingSeverity.High,
+                    Confidence = FindingConfidence.High,
+                    Location = $"{dep.SourceName} -> {dep.TargetName}",
+                    Evidence = dep.Evidence,
+                    Explanation = "Domain layers should remain independent of Infrastructure, API, and persistence frameworks.",
+                    IsInferred = false
+                });
+            }
+        }
+
+        metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "ruleCountEvaluated", Value = "10" });
+        metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "internalTypeCount", Value = totalInternalTypes.ToString() });
+        metrics.Add(new MetricRecord { AnalysisRunId = context.AnalysisRunId, Key = "findingCount", Value = findings.Count.ToString() });
+
         return Task.FromResult(new AnalyzerResult
         {
             Succeeded = true,
-            Summary = $"Evaluated baseline rules v{Version} and produced {findings.Count} finding(s).",
-            Findings = findings
+            Summary = $"Evaluated rules CS0001-CS0010 (v{Version}) and produced {findings.Count} finding(s).",
+            Findings = findings,
+            Metrics = metrics
         });
     }
 }

@@ -144,4 +144,30 @@ public sealed class CodeScopeApiClient(HttpClient http)
 
     public async Task<IReadOnlyList<SymbolSearchHitDto>> SearchSymbolsAsync(Guid runId, string query, int limit = 50) =>
         await http.GetFromJsonAsync<List<SymbolSearchHitDto>>($"/api/v1/analysis-runs/{runId}/search?q={Uri.EscapeDataString(query)}&limit={limit}") ?? [];
+
+    public async Task<ApiSurfaceDiffDto?> GetApiSurfaceDiffAsync(Guid baseRunId, Guid targetRunId) =>
+        await http.GetFromJsonAsync<ApiSurfaceDiffDto>($"/api/v1/analysis-runs/api-diff?baseRunId={baseRunId}&targetRunId={targetRunId}");
+
+    public async Task<IReadOnlyList<SourceFileEntryDto>> GetSourceFilesAsync(Guid runId) =>
+        await http.GetFromJsonAsync<List<SourceFileEntryDto>>($"/api/v1/analysis-runs/{runId}/source-files") ?? [];
+
+    public async Task<SourceFileContentDto?> GetSourceContentAsync(Guid runId, string file) =>
+        await http.GetFromJsonAsync<SourceFileContentDto>($"/api/v1/analysis-runs/{runId}/source-content?file={Uri.EscapeDataString(file)}");
+
+    public async Task<AuthStatusDto?> GetAuthStatusAsync() =>
+        await http.GetFromJsonAsync<AuthStatusDto>("/api/v1/auth/status");
+
+    public async Task<AuthResponseDto?> RegisterAsync(string username, string password, string displayName)
+    {
+        var resp = await http.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest(username, password, displayName));
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(await resp.Content.ReadAsStringAsync());
+        return await resp.Content.ReadFromJsonAsync<AuthResponseDto>();
+    }
+
+    public async Task<AuthResponseDto?> LoginAsync(string username, string password)
+    {
+        var resp = await http.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(username, password));
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException("Invalid username or password.");
+        return await resp.Content.ReadFromJsonAsync<AuthResponseDto>();
+    }
 }

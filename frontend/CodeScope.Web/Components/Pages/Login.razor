@@ -1,0 +1,98 @@
+@page "/app/login"
+@layout AppLayout
+@inject CodeScopeApiClient Api
+
+<div class="page-header">
+    <div>
+        <h1>Account &amp; Workspace Access</h1>
+        <p>Local self-hosted authentication (PBKDF2-SHA256). The first registered account automatically receives the Owner role.</p>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="notice notice-ok">@message</div>
+}
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="notice">@error</div>
+}
+
+<div class="grid-3">
+    <div class="card">
+        <h3>Status</h3>
+        <p class="mono">Users: @(status?.UserCount ?? 0)</p>
+        <p class="mono">Auth required: @(status?.AuthRequired ?? false)</p>
+        @if (currentUser is not null)
+        {
+            <div style="margin-top:0.75rem;">
+                <span class="badge badge-completed">@currentUser.Role</span>
+                <strong style="margin-left:0.4rem;">@currentUser.DisplayName</strong>
+                <div class="mono" style="font-size:0.78rem; color:var(--cs-slate);">@@@currentUser.Username</div>
+            </div>
+        }
+    </div>
+
+    <div class="card">
+        <h3>Sign In</h3>
+        <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
+            <input class="input" placeholder="Username" @bind="loginUser" />
+            <input class="input" type="password" placeholder="Password" @bind="loginPassword" />
+            <button class="btn btn-primary btn-sm" @onclick="LoginAsync">Sign In</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Register Account</h3>
+        <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
+            <input class="input" placeholder="Username" @bind="regUser" />
+            <input class="input" placeholder="Display name" @bind="regDisplay" />
+            <input class="input" type="password" placeholder="Password (min 6 chars)" @bind="regPassword" />
+            <button class="btn btn-dark btn-sm" @onclick="RegisterAsync">Create Account</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private AuthStatusDto? status;
+    private AuthUserDto? currentUser;
+    private string loginUser = string.Empty;
+    private string loginPassword = string.Empty;
+    private string regUser = string.Empty;
+    private string regDisplay = string.Empty;
+    private string regPassword = string.Empty;
+    private string? message;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        status = await Api.GetAuthStatusAsync();
+    }
+
+    private async Task LoginAsync()
+    {
+        try
+        {
+            error = null;
+            var res = await Api.LoginAsync(loginUser, loginPassword);
+            currentUser = res?.User;
+            message = $"Signed in as {currentUser?.DisplayName} ({currentUser?.Role}).";
+            loginPassword = string.Empty;
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task RegisterAsync()
+    {
+        try
+        {
+            error = null;
+            var res = await Api.RegisterAsync(regUser, regPassword, regDisplay);
+            currentUser = res?.User;
+            status = await Api.GetAuthStatusAsync();
+            message = $"Created account '{currentUser?.Username}' with role {currentUser?.Role}.";
+            regPassword = string.Empty;
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+}

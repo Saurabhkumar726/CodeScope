@@ -26,6 +26,7 @@
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("json")'>Export JSON</button>
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("sarif")'>Export SARIF</button>
             <button class="btn btn-sm" @onclick='() => ExportReportAsync("sbom")'>Export SBOM</button>
+            <button class="btn btn-sm" @onclick='() => ExportReportAsync("pdf")'>Export PDF</button>
             <button class="btn btn-primary btn-sm" @onclick='() => ExportReportAsync("html")'>Export HTML</button>
         </div>
     }
@@ -48,6 +49,7 @@
         <button class="tab-btn @(activeTab == "deps" ? "active" : "")" @onclick='() => activeTab = "deps"'>Dependencies (@(graph?.Edges.Count ?? 0))</button>
         <button class="tab-btn @(activeTab == "findings" ? "active" : "")" @onclick='() => activeTab = "findings"'>Findings (@findings.Count)</button>
         <button class="tab-btn @(activeTab == "search" ? "active" : "")" @onclick='() => activeTab = "search"'>Search</button>
+        <button class="tab-btn @(activeTab == "source" ? "active" : "")" @onclick='LoadSourceFilesTabAsync'>Source Files</button>
     </div>
 
     @if (activeTab == "overview")
@@ -169,7 +171,7 @@
                                 </span>
                             </div>
                         </div>
-                        <div class="code-panel">@decompileResult.Code</div>
+                        <div class="code-panel">@((MarkupString)UiSyntaxHighlighter.ToHighlightedHtml(decompileResult.Code, decompileResult.Language))</div>
                         <div style="font-size:0.78rem; color:var(--cs-slate); margin-top:0.4rem;">
                             @string.Join(" ", decompileResult.Limitations)
                         </div>
@@ -353,6 +355,43 @@
             </table>
         </div>
     }
+    else if (activeTab == "source")
+    {
+        <div class="split-explorer">
+            <div class="card" style="padding:0.75rem; overflow-y:auto; max-height:560px;">
+                <strong style="display:block; margin-bottom:0.5rem;">Source Snapshot Files (@sourceFiles.Count)</strong>
+                @if (sourceFiles.Count == 0)
+                {
+                    <p style="font-size:0.84rem;">No source files available (upload a .cs, .csproj, or source .zip snapshot).</p>
+                }
+                else
+                {
+                    @foreach (var sf in sourceFiles)
+                    {
+                        <div @onclick="() => OpenSourceFileAsync(sf.Path)"
+                             style="padding:0.35rem 0.5rem; font-size:0.82rem; cursor:pointer; border-radius:2px; background:@(selectedSource?.Path == sf.Path ? "var(--cs-selected)" : "transparent"); border-left:2px solid @(selectedSource?.Path == sf.Path ? "var(--cs-oxide)" : "transparent");">
+                            <div class="mono">@sf.Path</div>
+                            <div style="font-size:0.72rem; color:var(--cs-slate);">@((sf.SizeBytes / 1024.0).ToString("F1")) KB</div>
+                        </div>
+                    }
+                }
+            </div>
+            <div class="card" style="overflow:auto;">
+                @if (selectedSource is null)
+                {
+                    <p style="color:var(--cs-text-muted);">Select a file on the left to inspect its syntax-highlighted source code.</p>
+                }
+                else
+                {
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                        <strong class="mono">@selectedSource.Path</strong>
+                        @if (selectedSource.Truncated) { <span class="badge badge-medium">Truncated (64KB)</span> }
+                    </div>
+                    <div class="code-panel">@((MarkupString)UiSyntaxHighlighter.ToHighlightedHtml(selectedSource.Content, selectedSource.Language))</div>
+                }
+            </div>
+        </div>
+    }
 }
 
 @code {
@@ -367,6 +406,8 @@
     private DependencyGraphDto? graph;
     private IReadOnlyList<FindingDto> findings = [];
     private IReadOnlyList<SymbolSearchHitDto> searchHits = [];
+    private IReadOnlyList<SourceFileEntryDto> sourceFiles = [];
+    private SourceFileContentDto? selectedSource;
     private string symbolQuery = string.Empty;
     private string findingSeverityFilter = string.Empty;
     private IEnumerable<FindingDto> FilteredFindings => string.IsNullOrWhiteSpace(findingSeverityFilter)
@@ -462,6 +503,25 @@
         if (decompileResult is null) return;
         await JS.InvokeVoidAsync("codescopeCopyText", decompileResult.Code);
         copied = true;
+    }
+
+    private async Task LoadSourceFilesTabAsync()
+    {
+        activeTab = "source";
+        try
+        {
+            sourceFiles = await Api.GetSourceFilesAsync(RunId);
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task OpenSourceFileAsync(string path)
+    {
+        try
+        {
+            selectedSource = await Api.GetSourceContentAsync(RunId, path);
+        }
+        catch (Exception ex) { error = ex.Message; }
     }
 
     private async Task RunSymbolSearchAsync()

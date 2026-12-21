@@ -389,6 +389,44 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
             "Static structural comparison only. Renamed symbols or changed runtime semantics may not be detected as equivalent.");
     }
 
+    public async Task<ApiSurfaceDiffDto?> CompareApiSurfaceAsync(Guid baseRunId, Guid targetRunId, CancellationToken ct = default)
+    {
+        var baseExists = await db.AnalysisRuns.AsNoTracking().AnyAsync(r => r.Id == baseRunId, ct);
+        var targetExists = await db.AnalysisRuns.AsNoTracking().AnyAsync(r => r.Id == targetRunId, ct);
+        if (!baseExists || !targetExists) return null;
+
+        var basePubTypes = await db.Types.AsNoTracking()
+            .Where(t => t.Assembly!.AnalysisRunId == baseRunId && t.Visibility == "public")
+            .Select(t => t.FullName).ToListAsync(ct);
+        var targetPubTypes = await db.Types.AsNoTracking()
+            .Where(t => t.Assembly!.AnalysisRunId == targetRunId && t.Visibility == "public")
+            .Select(t => t.FullName).ToListAsync(ct);
+
+        var basePubMembers = await db.Members.AsNoTracking()
+            .Where(m => m.Type!.Assembly!.AnalysisRunId == baseRunId && m.Type.Visibility == "public" && m.Visibility == "public")
+            .Select(m => $"{m.Type!.FullName}.{m.Name} ({m.Kind})").ToListAsync(ct);
+        var targetPubMembers = await db.Members.AsNoTracking()
+            .Where(m => m.Type!.Assembly!.AnalysisRunId == targetRunId && m.Type.Visibility == "public" && m.Visibility == "public")
+            .Select(m => $"{m.Type!.FullName}.{m.Name} ({m.Kind})").ToListAsync(ct);
+
+        var bt = basePubTypes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tt = targetPubTypes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var bm = basePubMembers.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tm = targetPubMembers.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var removedTypes = bt.Except(tt, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+        var addedTypes = tt.Except(bt, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+        var removedMembers = bm.Except(tm, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+        var addedMembers = tm.Except(bm, StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+
+        var breaking = removedTypes.Count > 0 || removedMembers.Count > 0;
+        var summary = breaking
+            ? $"Potential breaking API changes: {removedTypes.Count} public type(s) and {removedMembers.Count} public member(s) removed."
+            : $"No removed public API symbols detected (+{addedTypes.Count} type(s), +{addedMembers.Count} member(s)).";
+
+        return new ApiSurfaceDiffDto(baseRunId, targetRunId, breaking, addedTypes, removedTypes, addedMembers, removedMembers, summary);
+    }
+
     public async Task<ReportDto> SaveReportAsync(Report report, CancellationToken ct = default)
     {
         db.Reports.Add(report);

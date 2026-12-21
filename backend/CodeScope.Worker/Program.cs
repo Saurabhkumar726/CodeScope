@@ -210,7 +210,17 @@ public sealed class AnalysisWorkerService(
         CancellationToken ct)
     {
         await UpdateStage(db, run, stageKey, AnalysisStageState.Running, 20, analyzer.AnalyzerId, analyzer.Version, "Running...", ct);
-        var result = await analyzer.AnalyzeAsync(context, ct);
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budgetCts.CancelAfter(TimeSpan.FromSeconds(60));
+        AnalyzerResult result;
+        try
+        {
+            result = await analyzer.AnalyzeAsync(context, budgetCts.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            result = AnalyzerResult.Fail($"Analyzer stage '{stageKey}' exceeded 60-second wall-clock budget and was terminated safely.");
+        }
 
         context.Assemblies.AddRange(result.Assemblies);
         context.Dependencies.AddRange(result.Dependencies);
