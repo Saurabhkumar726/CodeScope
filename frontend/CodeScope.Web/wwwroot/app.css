@@ -1,6 +1,7 @@
 :root {
   --cs-carbon: #202725;
   --cs-carbon-soft: #2c3532;
+  --cs-on-dark: #F4F1E8;
   --cs-porcelain: #F4F1E8;
   --cs-surface: #FAF8F3;
   --cs-surface-alt: #EBE6DA;
@@ -91,7 +92,12 @@ a:hover { text-decoration: underline; }
 .btn-dark {
   background: var(--cs-carbon);
   border-color: var(--cs-carbon);
-  color: var(--cs-porcelain);
+  color: var(--cs-on-dark);
+}
+[data-theme="dark"] .btn-dark {
+  background: #2C3934;
+  border-color: #465850;
+  color: var(--cs-on-dark);
 }
 .btn-dark:hover { background: var(--cs-carbon-soft); }
 .btn-sm { padding: 0.3rem 0.65rem; font-size: 0.82rem; }
@@ -126,11 +132,16 @@ a:hover { text-decoration: underline; }
   width: 28px;
   height: 28px;
   background: var(--cs-carbon);
-  color: var(--cs-porcelain);
+  color: var(--cs-on-dark);
   font-family: var(--cs-font-mono);
   font-size: 0.8rem;
   font-weight: 700;
   border-radius: 3px;
+  border-bottom: 3px solid var(--cs-oxide);
+}
+[data-theme="dark"] .brand-mark {
+  background: #2C3934;
+  border: 1px solid #465850;
   border-bottom: 3px solid var(--cs-oxide);
 }
 .pub-nav { display: flex; gap: 1.5rem; font-size: 0.92rem; }
@@ -184,6 +195,8 @@ a:hover { text-decoration: underline; }
 .pillar-inspect { background: var(--cs-carbon); }
 .pillar-understand { background: var(--cs-oxide); }
 .pillar-document { background: var(--cs-lichen); }
+[data-theme="dark"] .pillar-inspect { background: #26312C; }
+[data-theme="dark"] .pillar-document { color: #171D1B; }
 
 .grid-3 {
   display: grid;
@@ -227,7 +240,7 @@ a:hover { text-decoration: underline; }
   gap: 1.5rem;
   font-size: 0.88rem;
 }
-.pub-footer h4 { color: var(--cs-porcelain); margin: 0 0 0.6rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.pub-footer h4 { color: var(--cs-on-dark); margin: 0 0 0.6rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
 .pub-footer ul { list-style: none; padding: 0; margin: 0; }
 .pub-footer li { margin-bottom: 0.35rem; }
 .pub-footer a { color: #CFCAC0; }
@@ -257,14 +270,14 @@ a:hover { text-decoration: underline; }
 .app-topbar {
   grid-area: topbar;
   background: var(--cs-carbon);
-  color: var(--cs-porcelain);
+  color: var(--cs-on-dark);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 1rem;
   border-bottom: 2px solid var(--cs-oxide);
 }
-.app-topbar a { color: var(--cs-porcelain); text-decoration: none; }
+.app-topbar a { color: var(--cs-on-dark); text-decoration: none; }
 .app-sidebar {
   grid-area: sidebar;
   background: var(--cs-surface-alt);
@@ -354,6 +367,10 @@ table.cs-table tr.clickable:hover { background: var(--cs-hover); cursor: pointer
   color: #fff;
 }
 .badge-completed, .badge-healthy, .badge-low, .badge-info { background: var(--cs-lichen); }
+[data-theme="dark"] .badge-completed,
+[data-theme="dark"] .badge-healthy,
+[data-theme="dark"] .badge-low,
+[data-theme="dark"] .badge-info { color: #171D1B; }
 .badge-running, .badge-analyzing, .badge-validating, .badge-persisting, .badge-medium, .badge-completedwithwarnings { background: var(--cs-brass); color: #1b1d1b; }
 .badge-failed, .badge-high, .badge-critical, .badge-cancelled { background: var(--cs-oxide); }
 .badge-queued, .badge-skipped, .badge-pending { background: var(--cs-slate); }
@@ -367,7 +384,7 @@ table.cs-table tr.clickable:hover { background: var(--cs-hover); cursor: pointer
   padding: 1rem;
   border-radius: 3px;
   overflow: auto;
-  border: 1px solid var(--cs-carbon);
+  border: 1px solid var(--cs-border);
   white-space: pre;
   max-height: 520px;
 }
