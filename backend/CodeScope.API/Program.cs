@@ -467,6 +467,21 @@ public sealed class EmbeddedAnalysisWorker(
             foreach (var (key, analyzer) in new (string, IArtifactAnalyzer)[]
                      { ("metadata", metadataAnalyzer), ("source", sourceAnalyzer), ("rules", ruleAnalyzer) })
             {
+                var profile = (context.EngineProfile ?? "full").ToLowerInvariant();
+                var shouldSkip = profile switch
+                {
+                    "quick" => key == "rules",
+                    "metadata" => key is "source" or "rules",
+                    "source" => key is "metadata" or "rules",
+                    _ => false
+                };
+
+                if (shouldSkip)
+                {
+                    await UpdateStage(db, run, key, AnalysisStageState.Skipped, analyzer.AnalyzerId, $"Skipped by engine profile '{profile}'.", ct);
+                    continue;
+                }
+
                 var res = await analyzer.AnalyzeAsync(context, ct);
                 context.Assemblies.AddRange(res.Assemblies);
                 context.Dependencies.AddRange(res.Dependencies);

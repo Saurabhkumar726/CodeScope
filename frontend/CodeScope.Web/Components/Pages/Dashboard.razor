@@ -22,8 +22,12 @@
 
 <div class="grid-3" style="margin-bottom:1.25rem;">
     <div class="card">
-        <h3>1. Select Project</h3>
+        <h3>1. Workspace &amp; Project</h3>
         <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
+            <div style="display:flex; gap:0.4rem;">
+                <input class="input" style="flex:1;" placeholder="New workspace name" @bind="newWorkspaceName" />
+                <button class="btn btn-sm" @onclick="CreateWorkspaceAsync">New WS</button>
+            </div>
             <select class="input" @bind="selectedProjectId" @bind:after="LoadProjectDataAsync">
                 @foreach (var p in projects)
                 {
@@ -42,6 +46,13 @@
         <h3>2. Upload Artifact (.dll, .exe, .zip, .cs, .csproj)</h3>
         <p style="margin-bottom:0.65rem;">Files are validated, hashed (SHA-256) and stored outside the public web root. Binaries are never executed.</p>
         <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+            <select class="input" @bind="selectedProfile" title="Analysis profile">
+                <option value="full">Profile: Full Analysis</option>
+                <option value="quick">Profile: Quick Inventory</option>
+                <option value="metadata">Profile: Metadata Only</option>
+                <option value="source">Profile: Source Only</option>
+                <option value="security">Profile: Security Scan</option>
+            </select>
             <InputFile OnChange="HandleFileSelectedAsync" accept=".dll,.exe,.zip,.cs,.csproj,.sln" />
             @if (isUploading)
             {
@@ -96,6 +107,8 @@
     private IReadOnlyList<ProjectDto> projects = [];
     private IReadOnlyList<AnalysisRunDto> runs = [];
     private Guid selectedProjectId;
+    private string selectedProfile = "full";
+    private string newWorkspaceName = string.Empty;
     private string newProjectName = string.Empty;
     private string? errorMessage;
     private string? successMessage;
@@ -128,6 +141,22 @@
         runs = selectedProjectId != Guid.Empty
             ? await Api.GetRunsAsync(selectedProjectId)
             : await Api.GetRunsAsync();
+    }
+
+    private async Task CreateWorkspaceAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newWorkspaceName)) return;
+        try
+        {
+            var created = await Api.CreateWorkspaceAsync(newWorkspaceName.Trim(), "Created in CodeScope workbench.");
+            newWorkspaceName = string.Empty;
+            workspaces = await Api.GetWorkspacesAsync();
+            successMessage = $"Created workspace '{created?.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
     }
 
     private async Task CreateProjectAsync()
@@ -185,7 +214,7 @@
             var file = e.File;
             await using var stream = file.OpenReadStream(maxAllowedSize: 100 * 1024 * 1024);
             var artifact = await Api.UploadArtifactAsync(selectedProjectId, file.Name, stream, file.ContentType);
-            var run = await Api.StartAnalysisAsync(selectedProjectId, artifact.Id);
+            var run = await Api.StartAnalysisAsync(selectedProjectId, artifact.Id, selectedProfile);
             successMessage = $"Uploaded {artifact.FileName} and started run {run.Id}.";
             Nav.NavigateTo($"/app/runs/{run.Id}");
         }

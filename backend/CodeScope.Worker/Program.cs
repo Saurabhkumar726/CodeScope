@@ -141,14 +141,25 @@ public sealed class AnalysisWorkerService(
                 EngineProfile = run.EngineProfile
             };
 
+            var profile = (context.EngineProfile ?? "full").ToLowerInvariant();
+
             // Stage: Metadata
-            hasWarnings |= await RunAnalyzerStageAsync(db, run, "metadata", metadataAnalyzer, context, ct);
+            if (profile == "source")
+                await UpdateStage(db, run, "metadata", AnalysisStageState.Skipped, 100, metadataAnalyzer.AnalyzerId, metadataAnalyzer.Version, $"Skipped by profile '{profile}'.", ct);
+            else
+                hasWarnings |= await RunAnalyzerStageAsync(db, run, "metadata", metadataAnalyzer, context, ct);
 
             // Stage: Source (Roslyn)
-            hasWarnings |= await RunAnalyzerStageAsync(db, run, "source", sourceAnalyzer, context, ct);
+            if (profile == "metadata")
+                await UpdateStage(db, run, "source", AnalysisStageState.Skipped, 100, sourceAnalyzer.AnalyzerId, sourceAnalyzer.Version, $"Skipped by profile '{profile}'.", ct);
+            else
+                hasWarnings |= await RunAnalyzerStageAsync(db, run, "source", sourceAnalyzer, context, ct);
 
             // Stage: Static Rules
-            hasWarnings |= await RunAnalyzerStageAsync(db, run, "rules", ruleAnalyzer, context, ct);
+            if (profile is "quick" or "metadata" or "source")
+                await UpdateStage(db, run, "rules", AnalysisStageState.Skipped, 100, ruleAnalyzer.AnalyzerId, ruleAnalyzer.Version, $"Skipped by profile '{profile}'.", ct);
+            else
+                hasWarnings |= await RunAnalyzerStageAsync(db, run, "rules", ruleAnalyzer, context, ct);
 
             // Stage: Persist
             run.State = AnalysisRunState.Persisting;
