@@ -141,4 +141,7 @@ public sealed class CodeScopeApiClient(HttpClient http)
 
     public async Task<IReadOnlyList<AuditEventDto>> GetAuditEventsAsync(int limit = 100) =>
         await http.GetFromJsonAsync<List<AuditEventDto>>($"/api/v1/audit-events?limit={limit}") ?? [];
+
+    public async Task<IReadOnlyList<SymbolSearchHitDto>> SearchSymbolsAsync(Guid runId, string query, int limit = 50) =>
+        await http.GetFromJsonAsync<List<SymbolSearchHitDto>>($"/api/v1/analysis-runs/{runId}/search?q={Uri.EscapeDataString(query)}&limit={limit}") ?? [];
 }

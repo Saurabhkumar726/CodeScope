@@ -218,6 +218,9 @@ v1.MapPost("/analysis-runs/{id:guid}/cancel", async (Guid id, ICodeScopeReposito
 v1.MapGet("/analysis-runs/{id:guid}/assemblies", async (Guid id, ICodeScopeRepository repo, CancellationToken ct) =>
     Results.Ok(await repo.GetAssembliesAsync(id, ct)));
 
+v1.MapGet("/analysis-runs/{id:guid}/search", async (Guid id, string? q, int limit = 50, ICodeScopeRepository repo = null!, CancellationToken ct = default) =>
+    Results.Ok(await repo.SearchSymbolsAsync(id, q ?? string.Empty, limit, ct)));
+
 v1.MapGet("/assemblies/{id:guid}/types", async (
     Guid id,
     string? search,

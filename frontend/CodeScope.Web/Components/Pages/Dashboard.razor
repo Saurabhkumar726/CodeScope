@@ -62,6 +62,42 @@
     </div>
 </div>
 
+<h2 style="font-size:1.1rem; margin:1.25rem 0 0.6rem; color:var(--cs-carbon);">Project Artifacts (@artifacts.Count)</h2>
+<div class="table-wrap" style="margin-bottom:1.25rem;">
+    <table class="cs-table">
+        <thead>
+            <tr>
+                <th>File</th>
+                <th>Classification</th>
+                <th>Size</th>
+                <th>SHA-256</th>
+                <th>Uploaded</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (artifacts.Count == 0)
+            {
+                <tr><td colspan="6" style="color:var(--cs-text-muted); padding:1rem; text-align:center;">No artifacts uploaded for this project yet.</td></tr>
+            }
+            else
+            {
+                @foreach (var art in artifacts)
+                {
+                    <tr>
+                        <td><strong>@art.FileName</strong></td>
+                        <td><span class="badge">@art.Classification</span></td>
+                        <td class="mono">@((art.SizeBytes / 1024.0).ToString("F1")) KB</td>
+                        <td class="mono">@(art.Sha256Hash.Length >= 12 ? art.Sha256Hash[..12] : art.Sha256Hash)</td>
+                        <td style="white-space:nowrap;">@art.UploadedAt.ToLocalTime().ToString("g")</td>
+                        <td><button class="btn btn-sm" @onclick="() => RerunArtifactAsync(art)">Re-run (@selectedProfile)</button></td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
 <h2 style="font-size:1.1rem; margin:1.25rem 0 0.6rem; color:var(--cs-carbon);">Analysis Runs</h2>
 <div class="table-wrap">
     <table class="cs-table">
@@ -105,6 +141,7 @@
 @code {
     private IReadOnlyList<WorkspaceDto> workspaces = [];
     private IReadOnlyList<ProjectDto> projects = [];
+    private IReadOnlyList<ArtifactDto> artifacts = [];
     private IReadOnlyList<AnalysisRunDto> runs = [];
     private Guid selectedProjectId;
     private string selectedProfile = "full";
@@ -138,9 +175,30 @@
 
     private async Task LoadProjectDataAsync()
     {
-        runs = selectedProjectId != Guid.Empty
-            ? await Api.GetRunsAsync(selectedProjectId)
-            : await Api.GetRunsAsync();
+        if (selectedProjectId != Guid.Empty)
+        {
+            artifacts = await Api.GetArtifactsAsync(selectedProjectId);
+            runs = await Api.GetRunsAsync(selectedProjectId);
+        }
+        else
+        {
+            artifacts = [];
+            runs = await Api.GetRunsAsync();
+        }
+    }
+
+    private async Task RerunArtifactAsync(ArtifactDto art)
+    {
+        try
+        {
+            var run = await Api.StartAnalysisAsync(art.ProjectId, art.Id, selectedProfile);
+            successMessage = $"Started new '{selectedProfile}' run for {art.FileName}.";
+            Nav.NavigateTo($"/app/runs/{run.Id}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
     }
 
     private async Task CreateWorkspaceAsync()

@@ -186,3 +186,12 @@ public sealed record AuditEventDto(
     DateTimeOffset Timestamp);
 
 public sealed record UpdateFindingReviewRequest(string ReviewStatus);
+
+public sealed record SymbolSearchHitDto(
+    string Kind,
+    string Name,
+    string FullName,
+    string Visibility,
+    string Token,
+    Guid TypeId,
+    string? SourceLocation);

@@ -25,6 +25,7 @@ public interface ICodeScopeRepository
     Task<IReadOnlyList<AssemblyDto>> GetAssembliesAsync(Guid runId, CancellationToken ct = default);
     Task<PagedResult<TypeDto>> GetTypesAsync(Guid assemblyId, string? search, int page, int pageSize, CancellationToken ct = default);
     Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid typeId, CancellationToken ct = default);
+    Task<IReadOnlyList<SymbolSearchHitDto>> SearchSymbolsAsync(Guid runId, string query, int limit = 50, CancellationToken ct = default);
     Task<(AnalyzedMember Member, AnalyzedType Type, AnalyzedAssembly Assembly, Artifact Artifact)?> GetMemberForDecompileAsync(Guid memberId, CancellationToken ct = default);
 
     Task<DependencyGraphDto> GetDependencyGraphAsync(Guid runId, CancellationToken ct = default);

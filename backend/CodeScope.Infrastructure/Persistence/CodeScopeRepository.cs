@@ -246,6 +246,31 @@ public sealed class CodeScopeRepository(CodeScopeDbContext db) : ICodeScopeRepos
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<SymbolSearchHitDto>> SearchSymbolsAsync(Guid runId, string query, int limit = 50, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return [];
+        var term = query.Trim();
+        limit = Math.Clamp(limit, 10, 200);
+
+        var types = await db.Types.AsNoTracking()
+            .Where(t => t.Assembly!.AnalysisRunId == runId &&
+                        (t.Name.Contains(term) || t.FullName.Contains(term) || t.Namespace.Contains(term)))
+            .Take(limit)
+            .Select(t => new SymbolSearchHitDto(t.Kind, t.Name, t.FullName, t.Visibility, t.MetadataToken, t.Id, t.SourceLocation))
+            .ToListAsync(ct);
+
+        var remaining = Math.Max(0, limit - types.Count);
+        if (remaining == 0) return types;
+
+        var members = await db.Members.AsNoTracking()
+            .Where(m => m.Type!.Assembly!.AnalysisRunId == runId && m.Name.Contains(term))
+            .Take(remaining)
+            .Select(m => new SymbolSearchHitDto(m.Kind, m.Name, $"{m.Type!.FullName}.{m.Name}", m.Visibility, m.MetadataToken, m.TypeId, m.SourceLocation))
+            .ToListAsync(ct);
+
+        return types.Concat(members).ToList();
+    }
+
     public async Task<(AnalyzedMember Member, AnalyzedType Type, AnalyzedAssembly Assembly, Artifact Artifact)?> GetMemberForDecompileAsync(Guid memberId, CancellationToken ct = default)
     {
         var member = await db.Members.AsNoTracking()
